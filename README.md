@@ -132,7 +132,7 @@ The analysis is now `FINALIZED`. Submitting new evidence or re-computing consens
 ## Create Analysis and Finalize Decision (M2)
 
 `POST /analyses` takes `requestId` and `topic` (required) plus `description` and
-`minimumEvidenceCount` (optional, default 1). It returns `201 Created`, or `200 OK` with the
+`minimumEvidenceCount` (optional, at least 1, default 1). It returns `201 Created`, or `200 OK` with the
 original record when the same `requestId` is sent again.
 
 ```bash
@@ -153,10 +153,10 @@ curl -s -X POST http://localhost:8080/analyses \
   -H "Content-Type: application/json" \
   -d '{"requestId":"req-2"}'
 
-# Bad: negative minimumEvidenceCount → 400
+# Bad: minimumEvidenceCount less than 1 (0 or negative) → 400
 curl -s -X POST http://localhost:8080/analyses \
   -H "Content-Type: application/json" \
-  -d '{"requestId":"req-3","topic":"test","minimumEvidenceCount":-1}'
+  -d '{"requestId":"req-3","topic":"test","minimumEvidenceCount":0}'
 ```
 
 `POST /analyses/{analysisId}/decision` takes `requestId` and `consensusResultId` (required) plus
@@ -192,7 +192,7 @@ Errors are returned as `{"error": "<message>"}`:
 
 | Status | Cause |
 |---|---|
-| 400 | Missing or invalid field (`requestId`, `topic`, `consensusResultId`, negative `minimumEvidenceCount`, threshold outside 0 to 1) |
+| 400 | Missing or invalid field (`requestId`, `topic`, `consensusResultId`, `minimumEvidenceCount` less than 1, threshold outside 0 to 1) |
 | 404 | Analysis does not exist |
 | 409 | Analysis is already `FINALIZED` |
 | 422 | No consensus for the analysis, `consensusResultId` mismatch, or confidence below the threshold |
