@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.strata.auth.TokenAuthFilter;
 import com.strata.dto.DetectConflictsResponse;
 import com.strata.service.ConflictService;
 import java.util.List;
@@ -13,11 +14,18 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Initial HTTP contract test; live service/API behavior is also exercised by Postman. */
-@WebMvcTest(ConflictController.class)
+// The token filter is excluded: this test isolates HTTP binding and serialization. The filter has
+// its own tests (TokenAuthFilterTest, ClientAuthIntegrationTest).
+@WebMvcTest(
+    controllers = ConflictController.class,
+    excludeFilters =
+        @ComponentScan.Filter(type = FilterType.ASSIGNABLE_TYPE, classes = TokenAuthFilter.class))
 class ConflictControllerTest {
 
   @Autowired
