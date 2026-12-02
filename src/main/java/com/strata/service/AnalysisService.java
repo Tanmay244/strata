@@ -23,6 +23,9 @@ public class AnalysisService {
 
   static final int DEFAULT_MINIMUM_EVIDENCE_COUNT = 1;
 
+  /** Smallest allowed minimumEvidenceCount: consensus needs at least one piece of evidence. */
+  static final int MINIMUM_ALLOWED_EVIDENCE_COUNT = 1;
+
   private final InMemoryStore store;
   private final IdempotencyHelper<Analysis> idempotency = new IdempotencyHelper<>();
 
@@ -45,8 +48,9 @@ public class AnalysisService {
       throw new InvalidRequestException("topic is required");
     }
     Integer requested = request.getMinimumEvidenceCount();
-    if (requested != null && requested < 0) {
-      throw new InvalidRequestException("minimumEvidenceCount must not be negative");
+    if (requested != null && requested < MINIMUM_ALLOWED_EVIDENCE_COUNT) {
+      throw new InvalidRequestException(
+          "minimumEvidenceCount must be at least " + MINIMUM_ALLOWED_EVIDENCE_COUNT);
     }
     int minimumEvidenceCount = requested == null ? DEFAULT_MINIMUM_EVIDENCE_COUNT : requested;
 

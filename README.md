@@ -132,7 +132,7 @@ The analysis is now `FINALIZED`. Submitting new evidence or re-computing consens
 ## Create Analysis and Finalize Decision (M2)
 
 `POST /analyses` takes `requestId` and `topic` (required) plus `description` and
-`minimumEvidenceCount` (optional, default 1). It returns `201 Created`, or `200 OK` with the
+`minimumEvidenceCount` (optional, at least 1, default 1). It returns `201 Created`, or `200 OK` with the
 original record when the same `requestId` is sent again with the same body. The same
 `requestId` with a different body returns `409`.
 
@@ -159,10 +159,10 @@ curl -s -X POST http://localhost:8080/analyses \
   -H "Content-Type: application/json" \
   -d '{"requestId":"req-2"}'
 
-# Bad: negative minimumEvidenceCount → 400
+# Bad: minimumEvidenceCount less than 1 (0 or negative) → 400
 curl -s -X POST http://localhost:8080/analyses \
   -H "Content-Type: application/json" \
-  -d '{"requestId":"req-3","topic":"test","minimumEvidenceCount":-1}'
+  -d '{"requestId":"req-3","topic":"test","minimumEvidenceCount":0}'
 ```
 
 `POST /analyses/{analysisId}/decision` takes `requestId` and `consensusResultId` (required) plus
@@ -198,7 +198,7 @@ Errors are returned as `{"error": "<message>"}`:
 
 | Status | Cause |
 |---|---|
-| 400 | Missing or invalid field (`requestId`, `topic`, `consensusResultId`, negative `minimumEvidenceCount`, threshold outside 0 to 1) |
+| 400 | Missing or invalid field (`requestId`, `topic`, `consensusResultId`, `minimumEvidenceCount` less than 1, threshold outside 0 to 1) |
 | 404 | Analysis does not exist |
 | 409    | Analysis is already `FINALIZED`, or Create Analysis `requestId` reused with a different body |
 | 422 | No consensus for the analysis, `consensusResultId` mismatch, or confidence below the threshold |
@@ -458,9 +458,12 @@ Token counts per tool session are recorded in the per-milestone notes files wher
 
 ## Project management
 
-Tasks are tracked as GitHub Issues. Each milestone has a corresponding issue that is closed
-when the PR merges:
-[GitHub Issues — Strata](https://github.com/Tanmay244/strata/issues)
+Tasks for the second iteration are tracked on the public GitHub Project board
+[Strata Iteration 2](https://github.com/users/heysiridu/projects/2). Each task is a GitHub issue
+in this repository (label `iteration-2`) with an assignee, a workstream, a reviewer and, for bug
+fixes, the finding id from the [AI review](reports/static-analysis/before/ai-review.md).
+Workstream owners are listed in [docs/team.md](docs/team.md). Iteration-1 tasks (M1 to M6) are
+the closed issues #1 to #6.
 
 All configuration files needed to build, run, and test the service are in this repository.
 No external accounts or credentials are required beyond Java 17 and Maven 3.9+.
