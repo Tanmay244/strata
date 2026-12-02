@@ -76,13 +76,6 @@ class AnalysisServiceTest {
   }
 
   @Test
-  void acceptsZeroMinimumEvidenceCount() {
-    CreateAnalysisResponse response = service.createAnalysis(request("req-1", "topic", 0));
-
-    assertEquals(0, response.getMinimumEvidenceCount());
-  }
-
-  @Test
   void repeatedRequestIdReturnsOriginalWithoutCreating() {
     CreateAnalysisResponse first = service.createAnalysis(request("req-1", "topic", 2));
     CreateAnalysisResponse second = service.createAnalysis(request("req-1", "other", 5));
@@ -124,11 +117,35 @@ class AnalysisServiceTest {
         InvalidRequestException.class, () -> service.createAnalysis(request("req-1", "", 1)));
   }
 
+  // AI-generated (Claude Code): partitions for minimumEvidenceCount, fix for finding L1.
+  // P1 below minimum (-1, 0): invalid. P2 at minimum (1): valid. P3 above minimum (2): valid.
+  // P4 omitted (null): valid, default 1 (see defaultsMinimumEvidenceCountToOne).
   @Test
   void rejectsNegativeMinimumEvidenceCount() {
     assertThrows(
         InvalidRequestException.class, () -> service.createAnalysis(request("req-1", "t", -1)));
     verify(store, never()).saveAnalysis(any(Analysis.class));
+  }
+
+  @Test
+  void rejectsZeroMinimumEvidenceCount() {
+    assertThrows(
+        InvalidRequestException.class, () -> service.createAnalysis(request("req-1", "t", 0)));
+    verify(store, never()).saveAnalysis(any(Analysis.class));
+  }
+
+  @Test
+  void acceptsMinimumEvidenceCountAtLowerBoundary() {
+    CreateAnalysisResponse response = service.createAnalysis(request("req-1", "topic", 1));
+
+    assertEquals(1, response.getMinimumEvidenceCount());
+  }
+
+  @Test
+  void acceptsMinimumEvidenceCountAboveLowerBoundary() {
+    CreateAnalysisResponse response = service.createAnalysis(request("req-1", "topic", 2));
+
+    assertEquals(2, response.getMinimumEvidenceCount());
   }
 
   @Test
