@@ -162,8 +162,9 @@ curl -s -X POST http://localhost:8080/analyses \
 `POST /analyses/{analysisId}/decision` takes `requestId` and `consensusResultId` (required) plus
 `minimumConfidenceThreshold` (optional, 0 to 1; no check when omitted). The `consensusResultId`
 must equal the id of the consensus stored for that analysis. `supportingEvidenceIds` lists only
-evidence whose `acceptanceStatus` is `ACCEPTED`. A repeated `requestId` returns the original
-decision.
+evidence whose `acceptanceStatus` is `ACCEPTED`. A repeated `requestId` with the same analysis,
+`consensusResultId` and `minimumConfidenceThreshold` returns the original decision; if any of
+these differ, it returns `409`.
 
 ```bash
 # Good: finalize after consensus computed (replace IDs with real ones)
@@ -171,6 +172,11 @@ curl -s -X POST http://localhost:8080/analyses/ana-1/decision \
   -H "Content-Type: application/json" \
   -d '{"requestId":"dec-1","consensusResultId":"con-1","minimumConfidenceThreshold":0.5}'
 # → 200 {"decisionId":"...","finalDecision":"APPROVE","confidenceScore":0.8,...}
+
+# Bad: reuse requestId dec-1 for a different analysis → 409 (not the old decision)
+curl -s -X POST http://localhost:8080/analyses/ana-2/decision \
+  -H "Content-Type: application/json" \
+  -d '{"requestId":"dec-1","consensusResultId":"con-2"}'
 
 # Bad: unknown analysisId → 404
 curl -s -X POST http://localhost:8080/analyses/does-not-exist/decision \
@@ -196,6 +202,9 @@ Errors are returned as `{"error": "<message>"}`:
 | 404 | Analysis does not exist |
 | 409 | Analysis is already `FINALIZED` |
 | 422 | No consensus for the analysis, `consensusResultId` mismatch, or confidence below the threshold |
+Finalize Decision also returns `409` when a `requestId` is reused with a different analysis,
+`consensusResultId` or threshold.
+
 ## Submit Evidence (M3)
 
 `POST /analyses/{analysisId}/evidence` takes `analysisId` in the path and a JSON body:

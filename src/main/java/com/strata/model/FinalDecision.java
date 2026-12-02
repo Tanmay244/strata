@@ -11,6 +11,7 @@ public class FinalDecision {
   private String analysisId;
   private String consensusResultId;
   private String finalDecision;
+  private Double minimumConfidenceThreshold;
   private double confidenceScore;
   private List<String> supportingEvidenceIds;
   private Instant finalizedAt;
@@ -63,6 +64,16 @@ public class FinalDecision {
   /** Sets finalDecision. */
   public void setFinalDecision(String finalDecision) {
     this.finalDecision = finalDecision;
+  }
+
+  /** Returns the minimumConfidenceThreshold sent with the request, or null when none was sent. */
+  public Double getMinimumConfidenceThreshold() {
+    return minimumConfidenceThreshold;
+  }
+
+  /** Sets minimumConfidenceThreshold. */
+  public void setMinimumConfidenceThreshold(Double minimumConfidenceThreshold) {
+    this.minimumConfidenceThreshold = minimumConfidenceThreshold;
   }
 
   /** Returns confidenceScore. */
