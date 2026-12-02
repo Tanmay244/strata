@@ -133,6 +133,60 @@ class DecisionServiceTest {
     verify(store, times(1)).saveDecision(any(FinalDecision.class));
   }
 
+  // AI-generated (Claude Code): tests for finding L3, requestId replay across analyses.
+  // Partitions for a repeated requestId: D1 identical request (replay, 200), D2 different
+  // analysis (409), D3 different consensusResultId (409), D4 different threshold (409),
+  // D5 same non-null threshold (replay), D6 threshold added or removed (409).
+  @Test
+  void repeatedRequestIdWithSameThresholdReturnsOriginalDecision() {
+    FinalizeDecisionResponse first =
+        service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5));
+    FinalizeDecisionResponse second =
+        service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5));
+
+    assertEquals(first.getDecisionId(), second.getDecisionId());
+    verify(store, times(1)).saveDecision(any(FinalDecision.class));
+  }
+
+  @Test
+  void repeatedRequestIdForDifferentAnalysisIsRejected() {
+    service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
+
+    assertThrows(
+        ConflictException.class,
+        () -> service.finalizeDecision("ana-2", request("req-1", CONSENSUS_ID, null)));
+    verify(store, times(1)).saveDecision(any(FinalDecision.class));
+  }
+
+  @Test
+  void repeatedRequestIdWithDifferentConsensusResultIdIsRejected() {
+    service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
+
+    assertThrows(
+        ConflictException.class,
+        () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", "con-other", null)));
+    verify(store, times(1)).saveDecision(any(FinalDecision.class));
+  }
+
+  @Test
+  void repeatedRequestIdWithDifferentThresholdIsRejected() {
+    service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5));
+
+    assertThrows(
+        ConflictException.class,
+        () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.9)));
+    verify(store, times(1)).saveDecision(any(FinalDecision.class));
+  }
+
+  @Test
+  void repeatedRequestIdThatAddsThresholdIsRejected() {
+    service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
+
+    assertThrows(
+        ConflictException.class,
+        () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5)));
+  }
+
   @Test
   void rejectsNullBody() {
     assertThrows(InvalidRequestException.class, () -> service.finalizeDecision(ANALYSIS_ID, null));
