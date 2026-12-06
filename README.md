@@ -64,42 +64,6 @@ M4 (Detect Conflicts), and M5 (Compute Consensus).
 | Compute Consensus | `POST /analyses/{analysisId}/consensus` | M5 |
 | Finalize Decision | `POST /analyses/{analysisId}/decision` | M2 |
 
-## Authentication and client identity
-
-Every endpoint except `POST /clients` needs `Authorization: Bearer <token>`. A missing, malformed
-or unknown token returns `401` with `{"error":"Missing or invalid token"}` and the header
-`WWW-Authenticate: Bearer`. The token check runs before all other validation.
-
-Register once per running client program:
-
-```bash
-curl -s -X POST http://localhost:8080/clients \
-  -H "Content-Type: application/json" \
-  -d '{"name":"alice-laptop"}'
-# → 201 {"clientId":"cli-1","name":"alice-laptop","token":"<TOKEN>","createdAt":"..."}
-```
-
-`name` is required, not blank and at most 100 characters after trimming (`400` otherwise). The
-token is returned only in this response; the service stores just its SHA-256 hash. Then send it
-on every call:
-
-```bash
-curl -s -X POST http://localhost:8080/analyses \
-  -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \
-  -d '{"requestId":"demo-1","topic":"Deploy v2.0?"}'
-```
-
-**How client instances are told apart.** A client is one running program that registered and
-holds its own token, not an IP address or a person. Two instances on two machines each call
-`POST /clients` once, save their token, and get different `clientId`s. The service identifies
-every request by its token. Ownership of analyses and per-client `requestId` scoping follow in a
-later change (#35). Registration is open and has no rate limit, tokens do not expire, and clients
-are lost on restart until persistence lands. Design note: `docs/design/0001-client-identity.md`.
-
-The `curl` examples in the rest of this README omit the `Authorization` header for brevity; add it
-to each call. The Postman collections and fixture launchers do not send a token yet and need a
-`{{token}}` variable.
-
 ## Idempotency
 
 Operations that create records take a `requestId`. Use one `IdempotencyHelper<T>` per
