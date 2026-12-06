@@ -4,6 +4,24 @@ Import `Strata.postman_collection.json` and `Local.postman_environment.json` int
 named **Strata**, then select the **Strata - local** environment. This repository supplies
 the importable workspace assets; it does not create a hosted Postman workspace.
 
+## Automated HTTP boundary tests
+
+`mvn -Dtest=ApiBoundaryTest test` runs the current API against an embedded server on a random
+port with the in-memory store. `mvn verify` runs the same suite in CI. Each test creates its
+own analysis via HTTP and uses fresh request IDs.
+
+| Operation | IDs | Boundary cases and expected behavior |
+| --- | --- | --- |
+| Create Analysis | A1–A4 | Omitted defaults to 1. Count 0 returns 400 and can be corrected using the same request ID. Counts 1 and 2 return 201. |
+| Submit Evidence | E1–E5 | Scores -0.01 and 1.01 return 400. Scores 0, 0.01, 0.99, and 1 return 200 with the same normalized score. A rejected score leaves the analysis without accepted evidence and the request ID available. Replays return the same receipt. |
+| Detect Conflicts | F1–F5 | For opposing evidence with severity 0.5, thresholds 0, 0.49, and 0.5 return one pair. Omission, 0.51, and 1 return no pairs. Empty, NaN, -0.01, and 1.01 return 400. |
+| Compute Consensus | C1–C3 | With a minimum of two, one accepted record returns 409. Adding the second allows a retry. Two and three records return 200 and the correct evidence count. |
+| Finalize Decision | D1–D5 | For consensus confidence 0.75, omission, 0, 0.74, and 0.75 allow finalization. 0.76 and 1 return 422, and -0.01 and 1.01 return 400. Failed requests can be corrected using the same ID. |
+
+Client registration and token tests depend on #34. Cross-client request ID and record isolation
+tests depend on #35. Tests for persisted data depend on the PostgreSQL store and migrations
+in #29 and #30.
+
 ## Five-operation end-to-end workflow
 
 All five operations are implemented. The numbered folders run in sequence:
