@@ -25,9 +25,23 @@ java -jar target/strata-0.0.1-SNAPSHOT.jar  # after clean verify
 
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
-  (current: **84.8% branch**, 134/158 branches — minimum enforced is 55%)
+  (the minimum enforced by Maven is 55% branch coverage)
 - **Checkstyle report:** `target/checkstyle-result.xml`
   (build fails on any violation; must be clean to proceed)
+
+### CI
+
+The GitHub Actions workflow runs for pull requests targeting `main`, pushes to `main`, and `v*`
+tags. It has four checks:
+
+- **Style (Checkstyle, Google Java Style)** runs `mvn -B -ntp checkstyle:check`.
+- **Static analysis (SpotBugs + find-sec-bugs, PMD)** generates reports with
+  `mvn -B -ntp -DskipTests compile spotbugs:spotbugs pmd:pmd`.
+- **Unit, class, integration and API tests + coverage** runs `mvn -B -ntp verify`.
+- The Docker change for issue #48 adds **Container image build**, which builds without publishing.
+
+To run the same checks locally, use the commands above, then
+`mvn -B -ntp -DskipTests compile spotbugs:spotbugs pmd:pmd` and `docker build -t strata:local .`.
 
 ## Project layout
 
@@ -37,7 +51,8 @@ src/main/java/com/strata/
   service/     one service per operation, holds the business logic
   dto/         request and response bodies per operation
   model/       Analysis, Evidence, ConsensusResult, FinalDecision and status enums
-  store/       InMemoryStore, the shared datastore
+  store/       in-memory stores for analyses, evidence, decisions, consensus and clients
+  auth/        bearer-token authentication filter
   common/      IdempotencyHelper, GlobalExceptionHandler, custom HTTP exceptions
 ```
 
@@ -49,26 +64,47 @@ Configuration locations:
 - `google_checks.xml`: bundled in the Checkstyle dependency; there is no local ruleset file.
 - `postman/m3-submit-evidence.postman_collection.json`: M3 API tests and local URL/analysis variables.
 
-The service stores data and idempotency receipts in memory; restarting clears both.
+The service stores data, client registrations, and idempotency receipts in memory; restarting
+clears them.
 
 ## Endpoints
 
-All five operations are implemented: M2 (Create Analysis, Finalize Decision), M3 (Submit Evidence),
-M4 (Detect Conflicts), and M5 (Compute Consensus).
+The service provides client registration and five analysis operations.
 
-| Operation | Endpoint | Milestone |
-|---|---|---|
-| Create Analysis | `POST /analyses` | M2 |
-| Submit Evidence | `POST /analyses/{analysisId}/evidence` | M3 |
-| Detect Conflicts | `GET /analyses/{analysisId}/conflicts?conflictThreshold=` (read-only) | M4 |
-| Compute Consensus | `POST /analyses/{analysisId}/consensus` | M5 |
-| Finalize Decision | `POST /analyses/{analysisId}/decision` | M2 |
+| Operation | Method and path | Request | Success response | Application error statuses |
+|---|---|---|---|---|
+| Register client | `POST /clients` | JSON: required `name` (nonblank; at most 100 characters after trimming) | `201`; `clientId`, `name`, one-time `token`, `createdAt` | `400` invalid or missing body/name |
+| Create analysis | `POST /analyses` | JSON: required `requestId`, `topic`; optional `description`, `minimumEvidenceCount` (default `1`, minimum `1`) | `201` new analysis or `200` replay; `analysisId`, `status`, `createdAt`, `minimumEvidenceCount` | `400` invalid or missing fields, `409` same `requestId` with different fields |
+| Submit evidence | `POST /analyses/{analysisId}/evidence` | JSON: required `requestId`, `sourceId`, `claim`, `confidenceScore`, `evidenceType`; optional object `metadata` | `200`; `evidenceId`, `normalizedConfidenceScore`, `submittedAt`, `acceptanceStatus` | `400` invalid input, `404` unknown analysis, `409` closed analysis, conflicting retry or duplicate |
+| Detect conflicts | `GET /analyses/{analysisId}/conflicts` | Optional query `conflictThreshold` (default `0.6`, finite and in `[0, 1]`) | `200`; `conflictingSourcePairs`, `conflictSeverityScores`, `conflictingClaims` | `400` invalid threshold, `404` unknown analysis, `409` fewer than two accepted evidence records |
+| Compute consensus | `POST /analyses/{analysisId}/consensus` | No body | `200`; `consensusResultId`, `consensusClaim`, `consensusConfidenceScore`, `evidenceCount` | `400` invalid analysis ID, `404` unknown analysis, `409` insufficient evidence, finalized analysis or invalid stored evidence |
+| Finalize decision | `POST /analyses/{analysisId}/decision` | JSON: required `requestId`, `consensusResultId`; optional `minimumConfidenceThreshold` in `[0, 1]` | `200`; `decisionId`, `finalDecision`, `confidenceScore`, `analysisStatus`, `supportingEvidenceIds` | `400` invalid input, `404` unknown analysis, `409` already finalized or replay does not match, `422` missing/mismatched consensus or confidence below threshold |
+
+Every endpoint except `POST /clients` requires `Authorization: Bearer <token>`. Authentication
+runs before request validation. Missing, malformed or unknown tokens return `401` with
+`{"error":"Missing or invalid token"}` and `WWW-Authenticate: Bearer`.
+
+The application-specific error body is not uniform: validation errors for client registration,
+Create Analysis and Finalize Decision use `{"error":"..."}`; Submit Evidence and Compute Consensus
+use Spring Boot's default error response; Detect Conflicts returns `application/problem+json` with
+`type`, `title`, `status` and `detail`. Malformed JSON returns `400`; unsupported methods and media
+types return `405` and `415`. With a valid token, an unknown path returns `404`; unexpected server
+errors return `500`.
+
+## Proposal changes and current boundaries
+
+The proposal does not prescribe a conflict-scoring formula or the insufficient-evidence status.
+Detect Conflicts therefore uses a deterministic pairwise rule: different normalized claims score
+by their average confidence, matching claims by their confidence gap, and the larger value is the
+pair severity. Reports require at least two accepted records (`409` otherwise). This provides
+repeatable, testable output without attempting to interpret the meaning of arbitrary prose.
+
+The service currently uses in-memory stores; restarting it clears analyses, evidence, decisions,
+consensus results, and clients. Persistent storage and Cloud Run deployment are tracked separately
+in issues #29-32 and #49-50. Until those changes land, this repository does not provide durable
+data or a public service URL; local operation remains possible without cloud credentials.
 
 ## Authentication and client identity
-
-Every endpoint except `POST /clients` needs `Authorization: Bearer <token>`. A missing, malformed
-or unknown token returns `401` with `{"error":"Missing or invalid token"}` and the header
-`WWW-Authenticate: Bearer`. The token check runs before all other validation.
 
 Register once per running client program:
 
@@ -169,7 +205,8 @@ The analysis is now `FINALIZED`. Submitting new evidence or re-computing consens
 
 `POST /analyses` takes `requestId` and `topic` (required) plus `description` and
 `minimumEvidenceCount` (optional, at least 1, default 1). It returns `201 Created`, or `200 OK` with the
-original record when the same `requestId` is sent again.
+original record when the same `requestId` is sent again with the same body. The same
+`requestId` with a different body returns `409`.
 
 ```bash
 # Good: create a new analysis
@@ -183,6 +220,11 @@ curl -s -X POST http://localhost:8080/analyses \
   -H "Content-Type: application/json" \
   -d '{"requestId":"req-1","topic":"Should we deploy v2.0?","minimumEvidenceCount":2}'
 # → 200 (same body)
+
+# Bad: same requestId (req-1) but a different topic → 409
+curl -s -X POST http://localhost:8080/analyses \
+  -H "Content-Type: application/json" \
+  -d '{"requestId":"req-1","topic":"A different topic","minimumEvidenceCount":2}'
 
 # Bad: missing topic → 400
 curl -s -X POST http://localhost:8080/analyses \
@@ -198,8 +240,9 @@ curl -s -X POST http://localhost:8080/analyses \
 `POST /analyses/{analysisId}/decision` takes `requestId` and `consensusResultId` (required) plus
 `minimumConfidenceThreshold` (optional, 0 to 1; no check when omitted). The `consensusResultId`
 must equal the id of the consensus stored for that analysis. `supportingEvidenceIds` lists only
-evidence whose `acceptanceStatus` is `ACCEPTED`. A repeated `requestId` returns the original
-decision.
+evidence whose `acceptanceStatus` is `ACCEPTED`. A repeated `requestId` with the same analysis,
+`consensusResultId` and `minimumConfidenceThreshold` returns the original decision; if any of
+these differ, it returns `409`.
 
 ```bash
 # Good: finalize after consensus computed (replace IDs with real ones)
@@ -207,6 +250,11 @@ curl -s -X POST http://localhost:8080/analyses/ana-1/decision \
   -H "Content-Type: application/json" \
   -d '{"requestId":"dec-1","consensusResultId":"con-1","minimumConfidenceThreshold":0.5}'
 # → 200 {"decisionId":"...","finalDecision":"APPROVE","confidenceScore":0.8,...}
+
+# Bad: reuse requestId dec-1 for a different analysis → 409 (not the old decision)
+curl -s -X POST http://localhost:8080/analyses/ana-2/decision \
+  -H "Content-Type: application/json" \
+  -d '{"requestId":"dec-1","consensusResultId":"con-2"}'
 
 # Bad: unknown analysisId → 404
 curl -s -X POST http://localhost:8080/analyses/does-not-exist/decision \
@@ -230,8 +278,11 @@ Errors are returned as `{"error": "<message>"}`:
 |---|---|
 | 400 | Missing or invalid field (`requestId`, `topic`, `consensusResultId`, `minimumEvidenceCount` less than 1, threshold outside 0 to 1) |
 | 404 | Analysis does not exist |
-| 409 | Analysis is already `FINALIZED` |
+| 409    | Analysis is already `FINALIZED`, or Create Analysis `requestId` reused with a different body |
 | 422 | No consensus for the analysis, `consensusResultId` mismatch, or confidence below the threshold |
+
+Finalize Decision also returns `409` when a `requestId` is reused with a different analysis,
+`consensusResultId` or threshold.
 ## Submit Evidence (M3)
 
 `POST /analyses/{analysisId}/evidence` takes `analysisId` in the path and a JSON body:
@@ -403,11 +454,11 @@ See [Postman instructions](postman/README.md) for fixture startup, running tests
 merge, and the later five-operation workflow. The fixture launcher is under `src/test` and
 is excluded from the production JAR.
 
-Run `mvn verify` for Checkstyle, all unit tests, and JaCoCo coverage. The suite has
-**97 tests** covering all five operations (service logic, controller HTTP contracts, store,
-idempotency helper, and exception handler). M4 retains the default-threshold scoring path,
-response ordering, read-only store interactions, and HTTP response serialization.
-The controller test mocks the service; Postman separately exercises the live endpoint.
+Run `mvn clean verify` for Checkstyle, all tests, and JaCoCo coverage. Tests cover all five
+operations, service logic, controller HTTP contracts, stores, idempotency, and exception handling.
+M4 tests cover the default-threshold scoring path, response ordering, read-only store interactions,
+and HTTP response serialization. The controller test mocks the service; Postman separately
+exercises the live endpoint.
 
 ## M4 AI assistance disclosure
 
@@ -451,23 +502,32 @@ M5 AI assistance notes: [docs/m5-ai-usage.md](docs/m5-ai-usage.md).
 
 ## Third-party libraries and tools
 
-All application and test dependencies are declared in `pom.xml` and fetched automatically
-by Maven from [Maven Central](https://central.sonatype.com/). No third-party source is
-copied into this repository.
+Application and test dependencies are declared in `pom.xml`. Maven downloads them from Maven
+Central; container base images are pulled from Docker Hub. No third-party source code is copied
+into this repository.
 
-| Library | Version | Source | Use |
+| Library or tool | Version used | Source | Purpose |
 |---|---|---|---|
-| Spring Boot | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot) | Web framework, dependency injection, test context |
-| Spring Web MVC | (Spring Boot BOM) | Maven Central | REST controllers |
-| Spring Validation | (Spring Boot BOM) | Maven Central | Bean validation |
-| Jackson Databind | (Spring Boot BOM) | Maven Central | JSON serialization / deserialization |
-| JUnit 5 | (Spring Boot BOM) | Maven Central | Unit and integration test runner |
-| Mockito | (Spring Boot BOM) | Maven Central | Test doubles (mocks) for service-layer tests |
-| Checkstyle | 10.17.0 | [Maven Central](https://central.sonatype.com/artifact/com.puppycrawl.tools/checkstyle) | Style enforcement (Google Java Style) |
-| JaCoCo | 0.8.12 | [Maven Central](https://central.sonatype.com/artifact/org.jacoco/jacoco-maven-plugin) | Branch coverage reporting |
-| Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | CLI runner for Postman API tests (optional) |
+| Spring Boot | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot) | Application framework and dependency-management BOM |
+| Spring Web MVC | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework/spring-webmvc) | REST endpoints |
+| Spring Validation | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-validation) | Request validation support |
+| Jackson | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/com.fasterxml.jackson.core/jackson-databind) | JSON serialization and deserialization |
+| JUnit 5 and Mockito | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-test) | Automated tests and test doubles |
+| Spring Boot Maven plugin | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-maven-plugin) | Executable application JAR |
+| Maven Checkstyle plugin | 3.4.0 | [Maven Central](https://central.sonatype.com/artifact/org.apache.maven.plugins/maven-checkstyle-plugin) | Style check |
+| Checkstyle | 10.17.0 | [Maven Central](https://central.sonatype.com/artifact/com.puppycrawl.tools/checkstyle) | Google Java Style rules |
+| JaCoCo Maven plugin | 0.8.12 | [Maven Central](https://central.sonatype.com/artifact/org.jacoco/jacoco-maven-plugin) | Branch coverage |
+| SpotBugs Maven plugin | 4.8.6.6 | [Maven Central](https://central.sonatype.com/artifact/com.github.spotbugs/spotbugs-maven-plugin) | Static analysis |
+| FindSecBugs plugin | 1.13.0 | [Maven Central](https://central.sonatype.com/artifact/com.h3xstream.findsecbugs/findsecbugs-plugin) | Security rules for SpotBugs |
+| Maven PMD plugin | 3.25.0 | [Maven Central](https://central.sonatype.com/artifact/org.apache.maven.plugins/maven-pmd-plugin) | Static analysis |
+| Maven | 3.9+ | [Apache Maven](https://maven.apache.org/) | Build and test tool |
+| Maven build image | `maven:3.9.9-eclipse-temurin-17` | [Docker Hub](https://hub.docker.com/_/maven) | Builds the application JAR |
+| Java runtime image | `eclipse-temurin:17-jre-jammy` | [Docker Hub](https://hub.docker.com/_/eclipse-temurin) | Runs the container |
+| Docker Engine and CLI | Not pinned by the repository; local smoke test used 28.4.0 | [Docker documentation](https://docs.docker.com/engine/) | Builds and runs the container |
+| Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | Optional Postman collection runner |
 
-No third-party source code was copied into this repository.
+This version does not include PostgreSQL, Flyway, Testcontainers, or Google Cloud libraries.
+They will be added to this list if introduced by the persistence or deployment work.
 
 ## AI documentation
 
