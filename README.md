@@ -255,6 +255,18 @@ Errors are returned as `{"error": "<message>"}`:
 Strings must be nonblank; confidence must be a finite number in the inclusive range `[0, 1]`.
 `metadata` is an optional JSON object. Evidence types are caller-defined strings.
 
+| Input | Inclusive size limit |
+|---|---:|
+| `analysisId`, `requestId`, `sourceId` | 128 UTF-16 code units each |
+| `claim` | 4,096 UTF-16 code units |
+| `evidenceType` | 64 UTF-16 code units |
+| `metadata` | 8,192 bytes of compact UTF-8 JSON, including keys, values, and punctuation |
+
+String lengths are checked after decoding and before whitespace normalization. For `metadata`,
+formatting whitespace outside JSON strings does not count. Oversized inputs return `400` and
+leave the request ID available for a corrected submission.
+See the [Submit Evidence partitions and boundary tests](docs/partitions/api/submit-evidence.md).
+
 The service trims surrounding whitespace from strings and collapses internal claim whitespace.
 It preserves case and the meaning of claims. Confidence already uses the internal `[0, 1]` scale,
 so normalization preserves its value (and canonicalizes negative zero). Missing/null metadata
@@ -286,7 +298,7 @@ request IDs. Concurrent retries and duplicate submissions create at most one evi
 | HTTP status | M3 behavior |
 |---|---|
 | 200 | Evidence accepted or original receipt returned on retry |
-| 400 | Missing/blank required field, missing body, malformed JSON, invalid confidence or metadata type |
+| 400 | Missing/blank required field, missing body, malformed JSON, invalid confidence or metadata type, or input exceeds a size limit |
 | 404 | Analysis does not exist |
 | 409 | Analysis is closed, incompatible request-ID reuse, or exact duplicate under a new request ID |
 
@@ -407,11 +419,22 @@ See [Postman instructions](postman/README.md) for fixture startup, running tests
 merge, and the later five-operation workflow. The fixture launcher is under `src/test` and
 is excluded from the production JAR.
 
-Run `mvn verify` for Checkstyle, all unit tests, and JaCoCo coverage. The suite has
-**97 tests** covering all five operations (service logic, controller HTTP contracts, store,
-idempotency helper, and exception handler). M4 retains the default-threshold scoring path,
+Run `mvn verify` for Checkstyle, the Java test suite, and JaCoCo coverage. The suite covers all
+five operations, including service logic, controller HTTP contracts, the store, the idempotency
+helper, and the exception handler. M4 retains the default-threshold scoring path,
 response ordering, read-only store interactions, and HTTP response serialization.
 The controller test mocks the service; Postman separately exercises the live endpoint.
+
+### Class and internal integration tests
+
+| Test level | Cases |
+|---|---|
+| Class (`IdempotencyHelperTest`) | I1 checks failed creation, retry, and replay. I2 checks lookup and reuse after clearing the helper. |
+| Class (`InMemoryStoreTest`) | S1 saves and reads each record type, then verifies that reset clears them all and restarts ID allocation. |
+| Internal integration (`AnalysisWorkflowIntegrationTest`) | W1 passes submitted evidence through conflict detection, consensus, and finalization. W2 checks that replaying a submission or submitting to another analysis cannot satisfy the minimum count, and that failed operations can be retried. |
+
+The internal integration tests call Spring-wired services that share the in-memory store.
+They run in `mvn verify` and need no HTTP server or external database.
 
 ## M4 AI assistance disclosure
 
