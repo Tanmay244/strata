@@ -2,6 +2,7 @@ package com.strata.controller;
 
 import com.strata.dto.DetectConflictsResponse;
 import com.strata.service.ConflictService;
+import java.math.BigDecimal;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -31,16 +32,38 @@ public class ConflictController {
       @RequestParam(required = false) String conflictThreshold) {
     // Bind as text to distinguish an omitted parameter (default) from an empty value (400).
     // Spring's Double binding would otherwise turn an empty query value into null.
-    Double threshold = null;
-    if (conflictThreshold != null) {
-      try {
-        threshold = Double.valueOf(conflictThreshold);
-      } catch (NumberFormatException ex) {
-        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-            "conflictThreshold must be a finite number in [0, 1]", ex);
+    Double threshold = conflictThreshold == null ? null : parseThreshold(conflictThreshold);
+    return ResponseEntity.ok(service.detectConflicts(analysisId, threshold));
+  }
+
+  private static double parseThreshold(String value) {
+    if (isPlainDecimal(value)) {
+      // Check the exact bounds before converting to double, which can round to 0 or 1.
+      BigDecimal threshold = new BigDecimal(value);
+      if (threshold.signum() >= 0 && threshold.compareTo(BigDecimal.ONE) <= 0) {
+        return threshold.doubleValue();
       }
     }
-    return ResponseEntity.ok(service.detectConflicts(analysisId, threshold));
+    throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+        "conflictThreshold must be a finite number in [0, 1]");
+  }
+
+  // AI-assisted decimal validation for L10.
+  private static boolean isPlainDecimal(String value) {
+    int start = value.startsWith("+") || value.startsWith("-") ? 1 : 0;
+    boolean decimalPointSeen = false;
+    boolean lastWasDigit = false;
+    for (int index = start; index < value.length(); index++) {
+      char character = value.charAt(index);
+      lastWasDigit = character >= '0' && character <= '9';
+      if (!lastWasDigit) {
+        if (character != '.' || decimalPointSeen) {
+          return false;
+        }
+        decimalPointSeen = true;
+      }
+    }
+    return lastWasDigit;
   }
 
   /** Returns a structured error for M4 without changing other milestones' error handling. */

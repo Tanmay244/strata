@@ -18,7 +18,7 @@ their own client via HTTP, send its bearer token on protected calls, and use fre
 | Submit Evidence | E1–E5 | Scores -0.01 and 1.01 return 400. Scores 0, 0.01, 0.99, and 1 return 200 with the same normalized score. A rejected score leaves the analysis without accepted evidence and the request ID available. Replays return the same receipt. |
 | Detect Conflicts | F1–F5 | For opposing evidence with severity 0.5, thresholds 0, 0.49, and 0.5 return one pair. Omission, 0.51, and 1 return no pairs. Empty, NaN, -0.01, and 1.01 return 400. |
 | Compute Consensus | C1–C3 | With a minimum of two, one accepted record returns 409. Adding the second allows a retry. Two and three records return 200 and the correct evidence count. |
-| Finalize Decision | D1–D5 | For consensus confidence 0.75, omission, 0, 0.74, and 0.75 allow finalization. 0.76 and 1 return 422, and -0.01 and 1.01 return 400. Failed requests can be corrected using the same ID. |
+| Finalize Decision | D1–D5 | For consensus confidence 0.5625, omission, 0, 0.5624, and 0.5625 allow finalization. 0.5626 and 1 return 422, and -0.01 and 1.01 return 400. Failed requests can be corrected using the same ID. |
 
 Cross-client request ID and record isolation tests depend on #35. Tests for persisted data
 depend on the PostgreSQL store and migrations in #29 and #30.

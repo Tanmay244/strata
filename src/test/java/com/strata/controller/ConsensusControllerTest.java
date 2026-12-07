@@ -5,7 +5,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.strata.dto.ComputeConsensusResponse;
+import com.strata.model.Analysis;
+import com.strata.model.AnalysisStatus;
+import com.strata.model.ConsensusResult;
 import com.strata.service.ConsensusService;
+import com.strata.store.InMemoryStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -50,6 +54,27 @@ class ConsensusControllerTest {
             .contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
+  }
+
+  @Test
+  void finalizedAnalysisWithExistingConsensusReturnsConflict() throws Exception {
+    InMemoryStore store = new InMemoryStore();
+    Analysis analysis = new Analysis();
+    analysis.setAnalysisId("ana-1");
+    analysis.setStatus(AnalysisStatus.FINALIZED);
+    store.saveAnalysis(analysis);
+
+    ConsensusResult result = new ConsensusResult();
+    result.setAnalysisId("ana-1");
+    result.setConsensusResultId("con-1");
+    result.setConsensusClaim("Approve");
+    result.setConsensusConfidenceScore(0.8);
+    store.saveConsensus(result);
+
+    ConsensusService service = new ConsensusService(store);
+
+    mockMvc(service).perform(post("/analyses/ana-1/consensus"))
+        .andExpect(status().isConflict());
   }
 
   private static MockMvc mockMvc(ConsensusService service) {

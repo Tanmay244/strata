@@ -23,6 +23,19 @@ mvn -Dtest=EvidenceServiceTest,EvidenceControllerTest test  # M3 tests only
 java -jar target/strata-0.0.1-SNAPSHOT.jar  # after clean verify
 ```
 
+### Run with Docker
+
+Build and run the service locally. The image is built from source with Java 17 and runs as a
+non-root user; it does not contain credentials or require build secrets.
+
+```bash
+docker build -t strata:local .
+docker run --rm -p 8080:8080 strata:local
+```
+
+The service is available at `http://localhost:8080`. Data is held in memory and is cleared when
+the container stops.
+
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
   (current: **84.8% branch**, 134/158 branches — minimum enforced is 55%)
@@ -65,6 +78,8 @@ M4 (Detect Conflicts), and M5 (Compute Consensus).
 | Finalize Decision | `POST /analyses/{analysisId}/decision` | M2 |
 
 ## Authentication and client identity
+
+The [reviewer CLI](client/README.md) can register a client and submit evidence from a JSON file.
 
 Every endpoint except `POST /clients` needs `Authorization: Bearer <token>`. A missing, malformed
 or unknown token returns `401` with `{"error":"Missing or invalid token"}` and the header
@@ -144,7 +159,11 @@ This is read-only and does not change any status.
 curl -s -X POST http://localhost:8080/analyses/<AID>/consensus
 # → 200 {"consensusResultId":"<CID>","consensusClaim":"APPROVE","consensusConfidenceScore":0.8,...}
 ```
+
 Save `<CID>`. The analysis status changes to `READY`.
+For two accepted `APPROVE` records with confidence scores `0.9` and `0.7`, consensus confidence
+is `0.8`: the winning claim's share of total evidence weight is `1.0`, multiplied by its average
+source confidence of `0.8`.
 
 **Step 5 — Finalize decision**
 ```bash
@@ -340,8 +359,9 @@ M3 AI assistance and third-party code notes: [docs/m3-ai-usage.md](docs/m3-ai-us
 ## Detect Conflicts (M4)
 
 `GET /analyses/{analysisId}/conflicts` reads accepted evidence for an existing analysis.
-The optional `conflictThreshold` must be finite and in `[0, 1]`; omission uses `0.6`.
-An explicitly empty value is invalid. No request body or `requestId` is needed.
+The optional `conflictThreshold` must be a plain decimal in `[0, 1]`; omission uses `0.6`.
+Empty values, whitespace, exponents, hexadecimal notation, and type suffixes are invalid.
+No request body or `requestId` is needed.
 At least two **accepted** records are required. OPEN, READY, and FINALIZED analyses can
 all be inspected. Rejected records and evidence belonging to other analyses are excluded.
 
@@ -350,7 +370,8 @@ all be inspected. Rejected records and evidence belonging to other analyses are 
 The proposal leaves the exact algorithm open. This initial, domain-neutral rule treats
 claims within an analysis as alternative categorical recommendations:
 
-1. Sort accepted records by `evidenceId` and compare each unordered pair once.
+1. Sort accepted records by numeric `evidenceId` suffix (`ev-2` before `ev-10`) and compare each
+   unordered pair once.
 2. Skip pairs whose `sourceId` values are equal.
 3. For comparison only, trim claims, collapse whitespace, and lowercase with `Locale.ROOT`.
    Return the original claims in the response.
@@ -387,7 +408,7 @@ they are not collapsed. No matches returns three empty arrays with HTTP 200.
 | Status | Meaning |
 |---|---|
 | `200` | Conflict report, possibly empty |
-| `400` | Invalid threshold: empty, nonnumeric, nonfinite, or outside `[0, 1]` |
+| `400` | Threshold is outside `[0, 1]` or fails the plain decimal format |
 | `404` | Analysis does not exist |
 | `409` | Fewer than two accepted evidence records |
 
@@ -405,6 +426,9 @@ curl "http://127.0.0.1:8081/analyses/m4-conflicts/conflicts?conflictThreshold=0.
 curl "http://127.0.0.1:8081/analyses/m4-conflicts/conflicts?conflictThreshold=2"
 # 400: invalid threshold; no state change
 ```
+
+M4 test cases are mapped in the [service partitions](docs/partitions/units/ConflictService.md)
+and [API partitions](docs/partitions/api/detect-conflicts.md).
 
 ## API tests and Postman workspace
 
@@ -439,16 +463,21 @@ OpenAI Codex was used to help the M4 implementation. See [M4 AI notes](docs/M4-A
 ## Compute Consensus (M5)
 
 `POST /analyses/{analysisId}/consensus` groups all accepted evidence by normalized claim,
-weights each group by the sum of its `confidenceScore` values, and selects the claim with
-the highest normalized weight. The analysis status advances from `OPEN` to `READY` and a
-`ConsensusResult` record is stored. Re-calling the endpoint when a result already exists
-returns the stored result without recomputing.
+weights each group by the sum of its normalized confidence scores, and selects the claim with
+the highest weight. The consensus confidence score is the winning group's share of total evidence
+weight multiplied by that group's average confidence. This preserves both the strength of the
+winning claim relative to alternatives and the confidence of the sources supporting it. For example,
+two accepted `APPROVE` records with confidence scores `0.9` and `0.7` have a winning share of
+`1.0` and average confidence of `0.8`, producing a consensus confidence score of `0.8`.
+The analysis status advances from `OPEN` to `READY` and a `ConsensusResult` record is stored.
+Repeating the endpoint while the analysis is `READY` returns the stored result without recomputing.
+An analysis in `FINALIZED` returns `409`, even if a consensus result is already stored.
 
 ```bash
 # Good: compute consensus after at least minimumEvidenceCount evidence items submitted
 curl -s -X POST http://localhost:8080/analyses/ana-1/consensus
 # → 200 {"consensusResultId":"con-1","consensusClaim":"APPROVE",
-#         "consensusConfidenceScore":0.72,"evidenceCount":3}
+#         "consensusConfidenceScore":0.8,"evidenceCount":2}
 
 # Good: idempotent — calling again returns the same result
 curl -s -X POST http://localhost:8080/analyses/ana-1/consensus
