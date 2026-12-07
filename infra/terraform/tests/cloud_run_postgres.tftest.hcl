@@ -20,6 +20,11 @@ run "infrastructure_only" {
   command = plan
 
   assert {
+    condition     = google_sql_database_instance.strata.settings[0].edition == "ENTERPRISE"
+    error_message = "The demo database must use Enterprise edition to support shared-core tiers."
+  }
+
+  assert {
     condition     = length(google_cloud_run_v2_service.strata) == 0
     error_message = "Infrastructure bootstrap must not deploy the service by default."
   }

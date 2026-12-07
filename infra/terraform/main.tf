@@ -33,6 +33,7 @@ resource "google_sql_database_instance" "strata" {
   deletion_protection = false
 
   settings {
+    edition         = "ENTERPRISE"
     tier            = var.database_tier
     disk_size       = 10
     disk_autoresize = true
