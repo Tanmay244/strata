@@ -1,5 +1,7 @@
 package com.strata.controller;
 
+import static com.strata.TestClients.CLIENT_ATTRIBUTE;
+import static com.strata.TestClients.OWNER;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -10,6 +12,7 @@ import com.strata.model.AnalysisStatus;
 import com.strata.model.ConsensusResult;
 import com.strata.service.ConsensusService;
 import com.strata.store.InMemoryStore;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,11 +22,12 @@ import org.springframework.web.server.ResponseStatusException;
 class ConsensusControllerTest {
 
   @Test
+  @DisplayName("C4 | Serialize the computed consensus response")
   void returnsConsensusResponse() throws Exception {
     StubConsensusService service = new StubConsensusService();
     service.response = new ComputeConsensusResponse("con-1", "Approve", 0.75, 2);
 
-    mockMvc(service).perform(post("/analyses/ana-1/consensus"))
+    mockMvc(service).perform(post("/analyses/ana-1/consensus").requestAttr(CLIENT_ATTRIBUTE, OWNER))
         .andExpect(status().isOk())
         .andExpect(content().json("""
             {
@@ -36,32 +40,37 @@ class ConsensusControllerTest {
   }
 
   @Test
+  @DisplayName("C6 | Map service errors to the corresponding HTTP status")
   void mapsServiceErrorsToHttpStatus() throws Exception {
     StubConsensusService service = new StubConsensusService();
     service.failure = new ResponseStatusException(
         org.springframework.http.HttpStatus.NOT_FOUND, "Analysis does not exist");
 
-    mockMvc(service).perform(post("/analyses/missing/consensus"))
+    mockMvc(service).perform(post("/analyses/missing/consensus")
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER))
         .andExpect(status().isNotFound());
   }
 
   @Test
+  @DisplayName("C5 | Return the JSON response content type")
   void exposesJsonContentType() throws Exception {
     StubConsensusService service = new StubConsensusService();
     service.response = new ComputeConsensusResponse("con-1", "Approve", 1.0, 1);
 
-    mockMvc(service).perform(post("/analyses/ana-1/consensus")
+    mockMvc(service).perform(post("/analyses/ana-1/consensus").requestAttr(CLIENT_ATTRIBUTE, OWNER)
             .contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isOk())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON));
   }
 
   @Test
+  @DisplayName("C7 | Return conflict for a finalized analysis with stored consensus")
   void finalizedAnalysisWithExistingConsensusReturnsConflict() throws Exception {
-    InMemoryStore store = new InMemoryStore();
     Analysis analysis = new Analysis();
     analysis.setAnalysisId("ana-1");
+    analysis.setOwnerClientId(OWNER);
     analysis.setStatus(AnalysisStatus.FINALIZED);
+    InMemoryStore store = new InMemoryStore();
     store.saveAnalysis(analysis);
 
     ConsensusResult result = new ConsensusResult();
@@ -73,7 +82,7 @@ class ConsensusControllerTest {
 
     ConsensusService service = new ConsensusService(store);
 
-    mockMvc(service).perform(post("/analyses/ana-1/consensus"))
+    mockMvc(service).perform(post("/analyses/ana-1/consensus").requestAttr(CLIENT_ATTRIBUTE, OWNER))
         .andExpect(status().isConflict());
   }
 
@@ -91,7 +100,8 @@ class ConsensusControllerTest {
     }
 
     @Override
-    public synchronized ComputeConsensusResponse computeConsensus(String analysisId) {
+    public synchronized ComputeConsensusResponse computeConsensus(
+        String clientId, String analysisId) {
       if (failure != null) {
         throw failure;
       }

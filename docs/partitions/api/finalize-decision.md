@@ -7,8 +7,8 @@ Status codes come from `GlobalExceptionHandler` (400 invalid, 404 not found, 409
 Unit tests below are in `DecisionServiceTest`. "no test yet" marks a partition with no test
 today; those are the to-do list for the follow-up test PR (#41, part B).
 
-Rows marked **after #63** describe the fix for finding L3. The behavior and its tests are in
-PR #63 and are not on `main` until it merges.
+The fixes for L3 and #35 (per-client ownership) are on `main`. A request id belongs to the client
+that sent it, and an analysis belongs to the client that created it.
 
 AI disclosure: drafted with Claude Code from the code and the existing tests, then checked by the
 author. See `docs/ai-usage/`.
@@ -22,8 +22,8 @@ later check must make every earlier check pass.
 2. `requestId` present (400)
 3. `consensusResultId` present (400)
 4. `minimumConfidenceThreshold` in range (400)
-5. replay of a known `requestId` returns the original decision (200)
-6. analysis exists (404)
+5. replay of a known `requestId` from this client returns the original decision (200)
+6. analysis exists and was created by this client (404 otherwise, with the unknown-id text)
 7. analysis not already FINALIZED (409)
 8. a consensus result exists for the analysis (422)
 9. `consensusResultId` matches that consensus (422)
@@ -55,7 +55,8 @@ threshold fails"; a score exactly equal to the threshold passes.
 | threshold | T8 | consensus score below threshold | invalid | score 0.67, threshold 0.9 | 422, analysis stays READY | `rejectsConfidenceBelowThreshold` |
 | threshold | T9 | not a number (NaN) | invalid | NaN | 400 | no test yet; JSON cannot carry NaN, so this is a unit-level case only |
 
-Not yet stored: the threshold the client sent is not kept on the decision until **#63** lands.
+The threshold the client sent is kept on the decision, so a retry with a different threshold is a
+conflict (I4).
 
 ## Analysis and consensus state
 
@@ -71,14 +72,23 @@ Not yet stored: the threshold the client sent is not kept on the decision until 
 
 | Input | Id | Partition | Valid? | Representative / boundary values | Expected | Test(s) |
 | --- | --- | --- | --- | --- | --- | --- |
-| requestId | I1 | seen before, same analysis and same body | valid (replay) | identical retry | 200, same `decisionId` | `repeatedRequestIdReturnsOriginalDecision` |
-| requestId | I2 | seen before, **different analysisId** | invalid | retry aimed at another analysis | 409 | **after #63** (today: 200 with the old decision, which is the L3 bug) |
-| requestId | I3 | seen before, different `consensusResultId` | invalid | retry with another consensus id | 409 | **after #63** |
-| requestId | I4 | seen before, different threshold | invalid | retry with another threshold | 409 | **after #63** |
-| requestId | I5 | two calls with the same new `requestId` at the same moment | valid | concurrent retry | one decision only | no test yet (race, finding L5) |
+| requestId | I1 | seen before, same analysis and same body | valid (replay) | identical retry | 200, same `decisionId` | `repeatedRequestIdReturnsOriginalDecision`, `repeatedRequestIdWithSameThresholdReturnsOriginalDecision` |
+| requestId | I2 | seen before, **different analysisId** | invalid | retry aimed at another analysis | 409 | `repeatedRequestIdForDifferentAnalysisIsRejected` |
+| requestId | I3 | seen before, different `consensusResultId` | invalid | retry with another consensus id | 409 | `repeatedRequestIdWithDifferentConsensusResultIdIsRejected` |
+| requestId | I4 | seen before, different threshold | invalid | retry with another threshold | 409 | `repeatedRequestIdWithDifferentThresholdIsRejected`, `repeatedRequestIdThatAddsThresholdIsRejected` |
+| requestId | I5 | two calls with the same new `requestId` at the same moment | valid | concurrent retry | one decision only | `ReceiptRaceTest.finalizeThatLosesTheRaceForAnotherAnalysisIsRejected`; `AtomicTransitionsContract.concurrentFinalizesWithDifferentRequestIdsFinalizeOnce` (runs on both stores, finding L5) |
+
+## Client and ownership
+
+| Input | Id | Partition | Valid? | Representative / boundary values | Expected | Test(s) |
+| --- | --- | --- | --- | --- | --- | --- |
+| token | K1 | missing, malformed or unknown | invalid | no header, `Bearer unknown` | 401 before anything else | `ApiBoundaryTest` H1 to H3 |
+| client | K2 | owner of the analysis | valid | analysis created by the caller | as in the tables above | `ClientScopingServiceTest.ownerCanUseEveryOperation` |
+| client | K3 | another client | invalid | analysis created by someone else | 404, same text as an unknown id; the analysis is not changed | `ClientScopingServiceTest.otherClientIsTreatedLikeAnUnknownId`, `rejectedStrangerCallLeavesTheAnalysisUntouched`, `ClientScopingApiTest.strangerGetsTheSameAnswerAsForAnUnknownId`, `ownerKeepsWorkingAfterStrangerIsRejected` |
+| client | K4 | two clients, same `requestId`, own analyses | valid | `d1` from both | 200 for each, two different `decisionId`s | `ClientScopingServiceTest.sameDecisionRequestIdFromTwoClients` |
+| client | K5 | another client sends the owner's `requestId` | invalid | owner's `d1` against the owner's analysis | 404, never the owner's decision | `ClientScopingServiceTest.strangerReusingAnOwnersRequestIdGetsNotFound` (Submit Evidence; Finalize uses the same lookup) |
 
 ## Open questions for the team
 
 1. **T4:** with threshold 1.0 and a score of 0.9999, the call fails with 422. This is correct,
    but confirm the team wants "equal passes" (T7) rather than "equal fails".
-2. **I5:** do we test the concurrent case now, or leave it as a documented limitation?

@@ -1,5 +1,6 @@
 package com.strata.service;
 
+import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -40,7 +41,7 @@ class ConflictServiceTest {
     Evidence second = evidence("ev-10", "agent-b", "REJECT", 0.7);
     givenEvidence(List.of(second, first));
 
-    final DetectConflictsResponse response = service.detectConflicts("ana-1", null);
+    final DetectConflictsResponse response = service.detectConflicts(OWNER, "ana-1", null);
 
     assertEquals(List.of(List.of("agent-a", "agent-b")), response.conflictingSourcePairs());
     assertEquals(List.of(0.8), response.conflictSeverityScores());
@@ -54,7 +55,9 @@ class ConflictServiceTest {
   }
 
   private void givenEvidence(List<Evidence> items) {
-    when(store.findAnalysis("ana-1")).thenReturn(Optional.of(new Analysis()));
+    Analysis owned = new Analysis();
+    owned.setOwnerClientId(OWNER);
+    when(store.findAnalysis("ana-1")).thenReturn(Optional.of(owned));
     when(store.findEvidenceByAnalysis("ana-1")).thenReturn(items);
   }
 

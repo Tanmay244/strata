@@ -1,5 +1,6 @@
 package com.strata.service;
 
+import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -9,7 +10,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import com.strata.common.ConflictException;
 import com.strata.common.InvalidRequestException;
@@ -22,7 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -32,15 +32,15 @@ import org.mockito.quality.Strictness;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class AnalysisServiceTest {
 
-  @Mock private InMemoryStore store;
+  // A spy on a real store: the service needs real receipts and transactions, and the tests can
+  // still stub reads and verify saves. Changed from a mock for W2 (#31), AI-assisted (Claude Code).
+  @Spy private InMemoryStore store = new InMemoryStore();
 
   private AnalysisService service;
 
   @BeforeEach
   void setUp() {
     service = new AnalysisService(store);
-    when(store.newId("ana")).thenReturn("ana-1", "ana-2");
-    when(store.saveAnalysis(any(Analysis.class))).thenAnswer(call -> call.getArgument(0));
   }
 
   private static CreateAnalysisRequest request(String requestId, String topic, Integer min) {
@@ -54,7 +54,7 @@ class AnalysisServiceTest {
 
   @Test
   void createsOpenAnalysis() {
-    CreateAnalysisResponse response = service.createAnalysis(request("req-1", "topic", 3));
+    CreateAnalysisResponse response = service.createAnalysis(OWNER, request("req-1", "topic", 3));
 
     assertEquals("ana-1", response.getAnalysisId());
     assertEquals(AnalysisStatus.OPEN, response.getStatus());
@@ -71,7 +71,8 @@ class AnalysisServiceTest {
 
   @Test
   void defaultsMinimumEvidenceCountToOne() {
-    CreateAnalysisResponse response = service.createAnalysis(request("req-1", "topic", null));
+    CreateAnalysisResponse response = service.createAnalysis(
+        OWNER, request("req-1", "topic", null));
 
     assertEquals(1, response.getMinimumEvidenceCount());
   }
@@ -82,8 +83,8 @@ class AnalysisServiceTest {
   // minimumEvidenceCount (409), R5 omitted minimum vs explicit default 1 (same, replay).
   @Test
   void repeatedRequestIdWithSameBodyReturnsOriginalWithoutCreating() {
-    CreateAnalysisResponse first = service.createAnalysis(request("req-1", "topic", 2));
-    CreateAnalysisResponse second = service.createAnalysis(request("req-1", "topic", 2));
+    CreateAnalysisResponse first = service.createAnalysis(OWNER, request("req-1", "topic", 2));
+    CreateAnalysisResponse second = service.createAnalysis(OWNER, request("req-1", "topic", 2));
 
     assertEquals(first.getAnalysisId(), second.getAnalysisId());
     assertEquals(first.getCreatedAt(), second.getCreatedAt());
@@ -94,36 +95,36 @@ class AnalysisServiceTest {
 
   @Test
   void repeatedRequestIdWithDifferentTopicIsRejected() {
-    service.createAnalysis(request("req-1", "topic", 2));
+    service.createAnalysis(OWNER, request("req-1", "topic", 2));
 
     assertThrows(
-        ConflictException.class, () -> service.createAnalysis(request("req-1", "other", 2)));
+        ConflictException.class, () -> service.createAnalysis(OWNER, request("req-1", "other", 2)));
     verify(store, times(1)).saveAnalysis(any(Analysis.class));
   }
 
   @Test
   void repeatedRequestIdWithDifferentDescriptionIsRejected() {
-    service.createAnalysis(request("req-1", "topic", 2));
+    service.createAnalysis(OWNER, request("req-1", "topic", 2));
     CreateAnalysisRequest changed = request("req-1", "topic", 2);
     changed.setDescription("another description");
 
-    assertThrows(ConflictException.class, () -> service.createAnalysis(changed));
+    assertThrows(ConflictException.class, () -> service.createAnalysis(OWNER, changed));
     verify(store, times(1)).saveAnalysis(any(Analysis.class));
   }
 
   @Test
   void repeatedRequestIdWithDifferentMinimumEvidenceCountIsRejected() {
-    service.createAnalysis(request("req-1", "topic", 2));
+    service.createAnalysis(OWNER, request("req-1", "topic", 2));
 
     assertThrows(
-        ConflictException.class, () -> service.createAnalysis(request("req-1", "topic", 5)));
+        ConflictException.class, () -> service.createAnalysis(OWNER, request("req-1", "topic", 5)));
     verify(store, times(1)).saveAnalysis(any(Analysis.class));
   }
 
   @Test
   void omittedMinimumEvidenceCountMatchesExplicitDefault() {
-    CreateAnalysisResponse first = service.createAnalysis(request("req-1", "topic", null));
-    CreateAnalysisResponse second = service.createAnalysis(request("req-1", "topic", 1));
+    CreateAnalysisResponse first = service.createAnalysis(OWNER, request("req-1", "topic", null));
+    CreateAnalysisResponse second = service.createAnalysis(OWNER, request("req-1", "topic", 1));
 
     assertEquals(first.getAnalysisId(), second.getAnalysisId());
     assertTrue(second.isReplayed());
@@ -131,8 +132,8 @@ class AnalysisServiceTest {
 
   @Test
   void differentRequestIdsCreateSeparateAnalyses() {
-    CreateAnalysisResponse first = service.createAnalysis(request("req-1", "topic", 1));
-    CreateAnalysisResponse second = service.createAnalysis(request("req-2", "topic", 1));
+    CreateAnalysisResponse first = service.createAnalysis(OWNER, request("req-1", "topic", 1));
+    CreateAnalysisResponse second = service.createAnalysis(OWNER, request("req-2", "topic", 1));
 
     assertEquals("ana-1", first.getAnalysisId());
     assertEquals("ana-2", second.getAnalysisId());
@@ -140,23 +141,27 @@ class AnalysisServiceTest {
 
   @Test
   void rejectsNullBody() {
-    assertThrows(InvalidRequestException.class, () -> service.createAnalysis(null));
+    assertThrows(InvalidRequestException.class, () -> service.createAnalysis(OWNER, null));
   }
 
   @Test
   void rejectsMissingRequestId() {
     assertThrows(
-        InvalidRequestException.class, () -> service.createAnalysis(request(null, "topic", 1)));
+        InvalidRequestException.class, () -> service.createAnalysis(
+            OWNER, request(null, "topic", 1)));
     assertThrows(
-        InvalidRequestException.class, () -> service.createAnalysis(request(" ", "topic", 1)));
+        InvalidRequestException.class, () -> service.createAnalysis(
+            OWNER, request(" ", "topic", 1)));
   }
 
   @Test
   void rejectsMissingTopic() {
     assertThrows(
-        InvalidRequestException.class, () -> service.createAnalysis(request("req-1", null, 1)));
+        InvalidRequestException.class, () -> service.createAnalysis(
+            OWNER, request("req-1", null, 1)));
     assertThrows(
-        InvalidRequestException.class, () -> service.createAnalysis(request("req-1", "", 1)));
+        InvalidRequestException.class, () -> service.createAnalysis(
+            OWNER, request("req-1", "", 1)));
   }
 
   // AI-generated (Claude Code): partitions for minimumEvidenceCount, fix for finding L1.
@@ -165,27 +170,29 @@ class AnalysisServiceTest {
   @Test
   void rejectsNegativeMinimumEvidenceCount() {
     assertThrows(
-        InvalidRequestException.class, () -> service.createAnalysis(request("req-1", "t", -1)));
+        InvalidRequestException.class, () -> service.createAnalysis(
+            OWNER, request("req-1", "t", -1)));
     verify(store, never()).saveAnalysis(any(Analysis.class));
   }
 
   @Test
   void rejectsZeroMinimumEvidenceCount() {
     assertThrows(
-        InvalidRequestException.class, () -> service.createAnalysis(request("req-1", "t", 0)));
+        InvalidRequestException.class, () -> service.createAnalysis(
+            OWNER, request("req-1", "t", 0)));
     verify(store, never()).saveAnalysis(any(Analysis.class));
   }
 
   @Test
   void acceptsMinimumEvidenceCountAtLowerBoundary() {
-    CreateAnalysisResponse response = service.createAnalysis(request("req-1", "topic", 1));
+    CreateAnalysisResponse response = service.createAnalysis(OWNER, request("req-1", "topic", 1));
 
     assertEquals(1, response.getMinimumEvidenceCount());
   }
 
   @Test
   void acceptsMinimumEvidenceCountAboveLowerBoundary() {
-    CreateAnalysisResponse response = service.createAnalysis(request("req-1", "topic", 2));
+    CreateAnalysisResponse response = service.createAnalysis(OWNER, request("req-1", "topic", 2));
 
     assertEquals(2, response.getMinimumEvidenceCount());
   }
@@ -193,9 +200,10 @@ class AnalysisServiceTest {
   @Test
   void invalidRequestDoesNotConsumeRequestId() {
     assertThrows(
-        InvalidRequestException.class, () -> service.createAnalysis(request("req-1", null, 1)));
+        InvalidRequestException.class, () -> service.createAnalysis(
+            OWNER, request("req-1", null, 1)));
 
-    CreateAnalysisResponse response = service.createAnalysis(request("req-1", "topic", 1));
+    CreateAnalysisResponse response = service.createAnalysis(OWNER, request("req-1", "topic", 1));
 
     assertFalse(response.isReplayed());
   }

@@ -8,8 +8,9 @@ Unit tests below are in `AnalysisServiceTest`; request-binding tests (malformed 
 are in `AnalysisControllerTest`. "no test yet" marks a partition that has no test
 today; those are the to-do list for the follow-up test PR (#41, part B).
 
-Rows marked **after #62** describe the fix for finding L2. The behavior and its tests are in
-PR #62 and are not on `main` until it merges.
+Every call needs a registered client (token). Request ids are scoped to the client: two clients
+can use the same `requestId` without seeing each other's analyses (issue #35, section "Client").
+The fixes for L1, L2 and #35 are all on `main`.
 
 AI disclosure: drafted with Claude Code from the code and the existing tests, then checked by the
 author. See `docs/ai-usage/`.
@@ -29,13 +30,19 @@ author. See `docs/ai-usage/`.
 | requestId | R1 | missing | invalid | null | 400 | `rejectsMissingRequestId` |
 | requestId | R2 | blank | invalid | `""`, `" "` | 400 | `rejectsMissingRequestId` |
 | requestId | R3 | non-blank, never seen before | valid | `req-1` | 201 | `createsOpenAnalysis`, `differentRequestIdsCreateSeparateAnalyses` |
-| requestId | R4 | seen before, identical body | valid (replay) | same `requestId`, topic, description and count | 200, same `analysisId` | `repeatedRequestIdReturnsOriginalWithoutCreating` |
-| requestId | R5 | seen before, different body | invalid | same `requestId`, other topic / description / count | 409 | **after #62:** `repeatedRequestIdWithDifferentTopicIsRejected`, `...DifferentDescriptionIsRejected`, `...DifferentMinimumEvidenceCountIsRejected` |
-| requestId | R6 | seen before, count omitted vs explicit default 1 | valid (replay) | `null` then `1` | 200 | **after #62:** `omittedMinimumEvidenceCountMatchesExplicitDefault` |
+| requestId | R4 | seen before, identical body | valid (replay) | same `requestId`, topic, description and count | 200, same `analysisId` | `repeatedRequestIdWithSameBodyReturnsOriginalWithoutCreating` |
+| requestId | R5 | seen before, different body | invalid | same `requestId`, other topic / description / count | 409 | `repeatedRequestIdWithDifferentTopicIsRejected`, `...DifferentDescriptionIsRejected`, `...DifferentMinimumEvidenceCountIsRejected` |
+| requestId | R6 | seen before, count omitted vs explicit default 1 | valid (replay) | `null` then `1` | 200 | `omittedMinimumEvidenceCountMatchesExplicitDefault` |
 | requestId | R7 | previous call with this id was rejected (400) | valid | invalid call, then a valid call with the same id | 201 | `invalidRequestDoesNotConsumeRequestId` |
 
-Note on R4 today: `main` still has a test that sends a *different* body on replay and expects 200.
-That is the L2 bug written as a test; #62 replaces it.
+## Client (who is calling)
+
+| Input | Id | Partition | Valid? | Representative / boundary values | Expected | Test(s) |
+| --- | --- | --- | --- | --- | --- | --- |
+| token | K1 | missing, malformed or unknown | invalid | no header, `Basic x`, `Bearer unknown` | 401 before anything else | `ApiBoundaryTest` H1 to H3 |
+| client | K2 | another client already used this `requestId` | valid | `r1` from two clients | 201 for each, two different `analysisId`s | `ClientScopingServiceTest.sameRequestIdFromTwoClientsCreatesTwoAnalyses`, `ClientScopingApiTest.sameRequestIdIsScopedToTheClient` |
+| client | K3 | same client repeats its own `requestId` | valid (replay) | same body | 200, same `analysisId` | `ClientScopingServiceTest.sameClientReplayReturnsTheOriginal` |
+| client | K4 | same client, same `requestId`, different body | invalid | other topic | 409 | `ClientScopingServiceTest.sameClientDifferentBodyIsRejected`, `ClientScopingApiTest.sameClientDifferentBodyIsRejected` |
 
 ## topic
 

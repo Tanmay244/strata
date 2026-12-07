@@ -1,5 +1,7 @@
 package com.strata.controller;
 
+import static com.strata.TestClients.CLIENT_ATTRIBUTE;
+import static com.strata.TestClients.OWNER;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -39,14 +41,19 @@ class AnalysisControllerTest {
   @DisplayName("B3 | Malformed JSON or a body that is not an object returns 400")
   @ValueSource(strings = {"{", "not-json", "[]", "\"text\""})
   void malformedBodyReturns400(String body) throws Exception {
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON).content(body))
+    mvc.perform(post(ENDPOINT)
+            .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body))
         .andExpect(status().isBadRequest());
   }
 
   @Test
   @DisplayName("B2 | A missing body returns 400")
   void missingBodyReturns400() throws Exception {
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON))
+    mvc.perform(post(ENDPOINT)
+            .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+            .contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isBadRequest());
   }
 
@@ -54,7 +61,10 @@ class AnalysisControllerTest {
   @DisplayName("M6 | A non-numeric minimumEvidenceCount returns 400")
   @ValueSource(strings = {"\"two\"", "true", "[]"})
   void nonNumericMinimumEvidenceCountReturns400(String value) throws Exception {
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON).content(body(value)))
+    mvc.perform(post(ENDPOINT)
+            .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body(value)))
         .andExpect(status().isBadRequest());
   }
 
@@ -63,7 +73,10 @@ class AnalysisControllerTest {
   @Test
   @DisplayName("M7 | A decimal minimumEvidenceCount is truncated today (1.5 becomes 1)")
   void decimalMinimumEvidenceCountIsTruncatedToday() throws Exception {
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON).content(body("1.5")))
+    mvc.perform(post(ENDPOINT)
+            .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body("1.5")))
         .andExpect(status().isCreated())
         .andExpect(jsonPath("$.minimumEvidenceCount").value(1));
   }

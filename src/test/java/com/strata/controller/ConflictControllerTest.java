@@ -1,5 +1,7 @@
 package com.strata.controller;
 
+import static com.strata.TestClients.CLIENT_ATTRIBUTE;
+import static com.strata.TestClients.OWNER;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -42,11 +44,11 @@ class ConflictControllerTest {
   @DisplayName("P1 | omitted threshold uses the default")
   void omittedThresholdIsPassedToServiceAndConflictReportIsSerialized() throws Exception {
     // Isolate HTTP binding and serialization; the service tests own the scoring calculation.
-    when(service.detectConflicts("ana-1", null)).thenReturn(new DetectConflictsResponse(
+    when(service.detectConflicts(OWNER, "ana-1", null)).thenReturn(new DetectConflictsResponse(
         List.of(List.of("agent-a", "agent-b")), List.of(0.8),
         List.of(List.of("APPROVE", "REJECT"))));
 
-    mvc.perform(get("/analyses/ana-1/conflicts"))
+    mvc.perform(get("/analyses/ana-1/conflicts").requestAttr(CLIENT_ATTRIBUTE, OWNER))
         .andExpect(status().isOk())
         .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
         .andExpect(content().json("""
@@ -55,20 +57,22 @@ class ConflictControllerTest {
              "conflictingClaims":[["APPROVE","REJECT"]]}
             """, true));
 
-    verify(service).detectConflicts("ana-1", null);
+    verify(service).detectConflicts(OWNER, "ana-1", null);
   }
 
   @ParameterizedTest(name = "{displayName} [{arguments}]")
   @CsvSource({"0, 0.0", "1, 1.0", ".5, 0.5", "+0.5, 0.5", "-0.0, 0.0"})
   @DisplayName("P2 | decimal values at and between the endpoints bind to a number")
   void acceptsDecimalThreshold(String threshold, double expected) throws Exception {
-    when(service.detectConflicts("ana-1", expected)).thenReturn(new DetectConflictsResponse(
+    when(service.detectConflicts(OWNER, "ana-1", expected)).thenReturn(new DetectConflictsResponse(
         List.of(), List.of(), List.of()));
 
-    mvc.perform(get("/analyses/ana-1/conflicts").param("conflictThreshold", threshold))
+    mvc.perform(get("/analyses/ana-1/conflicts")
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .param("conflictThreshold", threshold))
         .andExpect(status().isOk());
 
-    verify(service).detectConflicts("ana-1", expected);
+    verify(service).detectConflicts(OWNER, "ana-1", expected);
   }
 
   @ParameterizedTest(name = "{displayName} [{arguments}]")
@@ -76,7 +80,9 @@ class ConflictControllerTest {
       "-0.01", "1.00000000000000001"})
   @DisplayName("P3 | malformed or out-of-range thresholds return 400")
   void rejectsInvalidThreshold(String threshold) throws Exception {
-    mvc.perform(get("/analyses/ana-1/conflicts").param("conflictThreshold", threshold))
+    mvc.perform(get("/analyses/ana-1/conflicts")
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .param("conflictThreshold", threshold))
         .andExpect(status().isBadRequest());
   }
 }
