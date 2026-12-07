@@ -45,16 +45,28 @@ After `mvn clean verify`:
 ### CI
 
 The GitHub Actions workflow runs for pull requests targeting `main`, pushes to `main`, and `v*`
-tags. It has four checks:
+tags. It has five checks:
 
 - **Style (Checkstyle, Google Java Style)** runs `mvn -B -ntp checkstyle:check`.
-- **Static analysis (SpotBugs + find-sec-bugs, PMD)** generates reports with
-  `mvn -B -ntp -DskipTests compile spotbugs:spotbugs pmd:pmd`.
+- **Static analysis (SpotBugs + find-sec-bugs, PMD)** runs
+  `mvn -B -ntp -DskipTests compile spotbugs:check pmd:check`.
 - **Unit, class, integration and API tests + coverage** runs `mvn -B -ntp verify`.
-- The Docker change for issue #48 adds **Container image build**, which builds without publishing.
+- **Infrastructure (Terraform format and validate)** checks formatting and validates both Terraform roots.
+- **Container image build** builds the image without publishing.
 
-To run the same checks locally, use the commands above, then
-`mvn -B -ntp -DskipTests compile spotbugs:spotbugs pmd:pmd` and `docker build -t strata:local .`.
+The test job also runs the client CLI tests with `node --test client/strata.test.mjs`.
+To run the checks locally, use the commands above, then:
+
+```bash
+mvn -B -ntp -DskipTests compile spotbugs:check pmd:check
+node --test client/strata.test.mjs
+terraform fmt -check -recursive infra
+terraform -chdir=infra/bootstrap init -backend=false -input=false
+terraform -chdir=infra/bootstrap validate
+terraform -chdir=infra/terraform init -backend=false -input=false
+terraform -chdir=infra/terraform validate
+docker build -t strata:local .
+```
 
 ## Project layout
 
@@ -82,14 +94,16 @@ clears them.
 
 ## Endpoints
 
-The service provides client registration and five analysis operations.
+All five analysis operations are implemented: M2 (Create Analysis and Finalize Decision), M3
+(Submit Evidence), M4 (Detect Conflicts), and M5 (Compute Consensus). Client registration is also
+available.
 
 | Operation | Method and path | Request | Success response | Application error statuses |
 |---|---|---|---|---|
 | Register client | `POST /clients` | JSON: required `name` (nonblank; at most 100 characters after trimming) | `201`; `clientId`, `name`, one-time `token`, `createdAt` | `400` invalid or missing body/name |
 | Create analysis | `POST /analyses` | JSON: required `requestId`, `topic`; optional `description`, `minimumEvidenceCount` (default `1`, minimum `1`) | `201` new analysis or `200` replay; `analysisId`, `status`, `createdAt`, `minimumEvidenceCount` | `400` invalid or missing fields, `409` same `requestId` with different fields |
 | Submit evidence | `POST /analyses/{analysisId}/evidence` | JSON: required `requestId`, `sourceId`, `claim`, `confidenceScore`, `evidenceType`; optional object `metadata` | `200`; `evidenceId`, `normalizedConfidenceScore`, `submittedAt`, `acceptanceStatus` | `400` invalid input, `404` unknown analysis, `409` closed analysis, conflicting retry or duplicate |
-| Detect conflicts | `GET /analyses/{analysisId}/conflicts` | Optional query `conflictThreshold` (default `0.6`, finite and in `[0, 1]`) | `200`; `conflictingSourcePairs`, `conflictSeverityScores`, `conflictingClaims` | `400` invalid threshold, `404` unknown analysis, `409` fewer than two accepted evidence records |
+| Detect conflicts | `GET /analyses/{analysisId}/conflicts` | Optional query `conflictThreshold` (default `0.6`, plain decimal in `[0, 1]`) | `200`; `conflictingSourcePairs`, `conflictSeverityScores`, `conflictingClaims` | `400` invalid threshold, `404` unknown analysis, `409` fewer than two accepted evidence records |
 | Compute consensus | `POST /analyses/{analysisId}/consensus` | No body | `200`; `consensusResultId`, `consensusClaim`, `consensusConfidenceScore`, `evidenceCount` | `400` invalid analysis ID, `404` unknown analysis, `409` insufficient evidence, finalized analysis or invalid stored evidence |
 | Finalize decision | `POST /analyses/{analysisId}/decision` | JSON: required `requestId`, `consensusResultId`; optional `minimumConfidenceThreshold` in `[0, 1]` | `200`; `decisionId`, `finalDecision`, `confidenceScore`, `analysisStatus`, `supportingEvidenceIds` | `400` invalid input, `404` unknown analysis, `409` already finalized or replay does not match, `422` missing/mismatched consensus or confidence below threshold |
 
@@ -113,9 +127,10 @@ pair severity. Reports require at least two accepted records (`409` otherwise). 
 repeatable, testable output without attempting to interpret the meaning of arbitrary prose.
 
 The service currently uses in-memory stores; restarting it clears analyses, evidence, decisions,
-consensus results, and clients. Persistent storage and Cloud Run deployment are tracked separately
-in issues #29-32 and #49-50. Until those changes land, this repository does not provide durable
-data or a public service URL; local operation remains possible without cloud credentials.
+consensus results, and clients. Persistent storage is tracked in issues #29-32. Deployment
+workflow, Terraform, and runbook scaffolding are available, but a working Cloud Run deployment
+still depends on issue #49 and authorized GCP setup. Until persistence and deployment are complete,
+this repository does not provide durable data or a public service URL.
 
 ## Authentication and client identity
 
@@ -490,7 +505,8 @@ See [Postman instructions](postman/README.md) for fixture startup, running tests
 merge, and the later five-operation workflow. The fixture launcher is under `src/test` and
 is excluded from the production JAR.
 
-Run `mvn clean verify` for Checkstyle, the full Java test suite, and JaCoCo coverage. Tests cover
+Run `mvn clean verify` for Checkstyle, the full Java test suite, and JaCoCo coverage. The CI test
+job also runs the client CLI tests with `node --test client/strata.test.mjs`. Java tests cover
 all five operations, service logic, controller HTTP contracts, stores, idempotency, and exception
 handling. M4 tests cover the default-threshold scoring path, response ordering, read-only store
 interactions, and HTTP response serialization. The controller test mocks the service; Postman
@@ -581,10 +597,12 @@ into this repository.
 | Maven build image | `maven:3.9.9-eclipse-temurin-17` | [Docker Hub](https://hub.docker.com/_/maven) | Builds the application JAR |
 | Java runtime image | `eclipse-temurin:17-jre-jammy` | [Docker Hub](https://hub.docker.com/_/eclipse-temurin) | Runs the container |
 | Docker Engine and CLI | Not pinned by the repository; local smoke test used 28.4.0 | [Docker documentation](https://docs.docker.com/engine/) | Builds and runs the container |
+| Terraform CLI | 1.13.3 in CI | [HashiCorp releases](https://releases.hashicorp.com/terraform/) | Formats and validates infrastructure |
+| Terraform Google provider | 7.1.1 | [Terraform Registry](https://registry.terraform.io/providers/hashicorp/google/7.1.1) | Configures Google Cloud infrastructure |
 | Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | Optional Postman collection runner |
 
-This version does not include PostgreSQL, Flyway, Testcontainers, or Google Cloud libraries.
-They will be added to this list if introduced by the persistence or deployment work.
+The application does not currently use PostgreSQL, Flyway, Testcontainers, or Google Cloud Java
+libraries; add them to this list if introduced by persistence or deployment work.
 
 ## AI documentation
 
