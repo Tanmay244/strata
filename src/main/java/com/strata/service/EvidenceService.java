@@ -5,14 +5,14 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.strata.common.IdempotencyHelper;
+import com.strata.common.Timestamps;
 import com.strata.dto.SubmitEvidenceRequest;
 import com.strata.dto.SubmitEvidenceResponse;
 import com.strata.model.AcceptanceStatus;
 import com.strata.model.Analysis;
 import com.strata.model.AnalysisStatus;
 import com.strata.model.Evidence;
-import com.strata.store.InMemoryStore;
-import java.time.Instant;
+import com.strata.store.StrataStore;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
@@ -29,12 +29,12 @@ public class EvidenceService {
   private static final int MAX_EVIDENCE_TYPE_LENGTH = 64;
   private static final int MAX_METADATA_BYTES = 8192;
 
-  private final InMemoryStore store;
+  private final StrataStore store;
   private final ObjectMapper objectMapper;
   private final IdempotencyHelper<Evidence> requests = new IdempotencyHelper<>();
 
   /** Creates a service that stores evidence in {@code store} using a private mapper copy. */
-  public EvidenceService(InMemoryStore store, ObjectMapper objectMapper) {
+  public EvidenceService(StrataStore store, ObjectMapper objectMapper) {
     this.store = store;
     // Copy so this service does not share a mutable mapper instance with callers.
     this.objectMapper = objectMapper.copy();
@@ -72,7 +72,7 @@ public class EvidenceService {
       }
       Evidence saved = requests.getOrCreate(candidate.getRequestId(), () -> {
         candidate.setEvidenceId(store.newId("ev"));
-        candidate.setSubmittedAt(Instant.now());
+        candidate.setSubmittedAt(Timestamps.now());
         candidate.setAcceptanceStatus(AcceptanceStatus.ACCEPTED);
         return store.saveEvidence(candidate);
       });
