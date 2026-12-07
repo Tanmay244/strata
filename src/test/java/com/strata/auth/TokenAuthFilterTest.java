@@ -18,10 +18,13 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
- * Tests the token filter with the real client service and store. AI-generated (Claude Code).
- * Partitions for the Authorization header: A1 valid bearer token (passes), A2 header missing
- * (401), A3 wrong scheme (401), A4 empty token (401), A5 unknown token (401), A6 scheme in
- * another letter case (passes). Registration (POST /clients) is exempt.
+ * Unit tests for {@link TokenAuthFilter} using the real client service and in-memory store.
+ *
+ * <p>Authorization header partitions: A1 valid bearer token (passes), A2 header missing (401), A3
+ * wrong scheme (401), A4 empty token (401), A5 unknown token (401), A6 scheme letter-case variants
+ * (pass). {@code POST /clients} remains unauthenticated.
+ *
+ * <p>AI-assisted.
  */
 class TokenAuthFilterTest {
 

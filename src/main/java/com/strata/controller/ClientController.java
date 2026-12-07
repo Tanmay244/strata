@@ -10,18 +10,27 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** HTTP endpoint for registering client programs. AI-generated (Claude Code). */
+/**
+ * HTTP entry point for registering independent client programs.
+ *
+ * <p>Exposes {@code POST /clients}. This path does not require a bearer token; every other
+ * endpoint does. On success the response includes the new client id and the only copy of the
+ * token the service will ever return.
+ *
+ * <p>AI-assisted; see docs/design/0001-client-identity.md.
+ */
 @RestController
 @RequestMapping("/clients")
 public class ClientController {
 
   private final ClientService service;
 
+  /** Creates a controller that delegates registration to {@code service}. */
   public ClientController(ClientService service) {
     this.service = service;
   }
 
-  /** Registers a client. Answers 201 with the client id and its token. */
+  /** Registers a client and answers {@code 201 Created} with the id and token. */
   @PostMapping
   public ResponseEntity<RegisterClientResponse> register(
       @RequestBody RegisterClientRequest request) {
