@@ -144,7 +144,11 @@ This is read-only and does not change any status.
 curl -s -X POST http://localhost:8080/analyses/<AID>/consensus
 # → 200 {"consensusResultId":"<CID>","consensusClaim":"APPROVE","consensusConfidenceScore":0.8,...}
 ```
+
 Save `<CID>`. The analysis status changes to `READY`.
+For two accepted `APPROVE` records with confidence scores `0.9` and `0.7`, consensus confidence
+is `0.8`: the winning claim's share of total evidence weight is `1.0`, multiplied by its average
+source confidence of `0.8`.
 
 **Step 5 — Finalize decision**
 ```bash
@@ -439,16 +443,21 @@ OpenAI Codex was used to help the M4 implementation. See [M4 AI notes](docs/M4-A
 ## Compute Consensus (M5)
 
 `POST /analyses/{analysisId}/consensus` groups all accepted evidence by normalized claim,
-weights each group by the sum of its `confidenceScore` values, and selects the claim with
-the highest normalized weight. The analysis status advances from `OPEN` to `READY` and a
-`ConsensusResult` record is stored. Re-calling the endpoint when a result already exists
-returns the stored result without recomputing.
+weights each group by the sum of its normalized confidence scores, and selects the claim with
+the highest weight. The consensus confidence score is the winning group's share of total evidence
+weight multiplied by that group's average confidence. This preserves both the strength of the
+winning claim relative to alternatives and the confidence of the sources supporting it. For example,
+two accepted `APPROVE` records with confidence scores `0.9` and `0.7` have a winning share of
+`1.0` and average confidence of `0.8`, producing a consensus confidence score of `0.8`.
+The analysis status advances from `OPEN` to `READY` and a `ConsensusResult` record is stored.
+Repeating the endpoint while the analysis is `READY` returns the stored result without recomputing.
+An analysis in `FINALIZED` returns `409`, even if a consensus result is already stored.
 
 ```bash
 # Good: compute consensus after at least minimumEvidenceCount evidence items submitted
 curl -s -X POST http://localhost:8080/analyses/ana-1/consensus
 # → 200 {"consensusResultId":"con-1","consensusClaim":"APPROVE",
-#         "consensusConfidenceScore":0.72,"evidenceCount":3}
+#         "consensusConfidenceScore":0.8,"evidenceCount":2}
 
 # Good: idempotent — calling again returns the same result
 curl -s -X POST http://localhost:8080/analyses/ana-1/consensus
