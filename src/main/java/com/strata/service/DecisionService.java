@@ -16,6 +16,8 @@ import com.strata.model.FinalDecision;
 import com.strata.store.InMemoryStore;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
 
 /**
@@ -55,8 +57,11 @@ public class DecisionService {
     }
 
     // A replay must be answered before the FINALIZED check, which the first call itself triggers.
+    // It must also match the original request, or the client would be told that a different
+    // analysis was finalized when it was not.
     FinalDecision existing = idempotency.find(request.getRequestId()).orElse(null);
     if (existing != null) {
+      requireSameRequest(existing, analysisId, request);
       return toResponse(existing, AnalysisStatus.FINALIZED);
     }
 
@@ -86,9 +91,18 @@ public class DecisionService {
               + threshold);
     }
 
+    AtomicBoolean created = new AtomicBoolean(false);
     FinalDecision decision =
         idempotency.getOrCreate(
-            request.getRequestId(), () -> createDecision(analysis, consensus, request));
+            request.getRequestId(),
+            () -> {
+              created.set(true);
+              return createDecision(analysis, consensus, request);
+            });
+    if (!created.get()) {
+      // A concurrent request with this requestId won the race; it must match this one.
+      requireSameRequest(decision, analysisId, request);
+    }
     return toResponse(decision, analysis.getStatus());
   }
 
@@ -100,6 +114,7 @@ public class DecisionService {
     decision.setAnalysisId(analysis.getAnalysisId());
     decision.setConsensusResultId(consensus.getConsensusResultId());
     decision.setFinalDecision(consensus.getConsensusClaim());
+    decision.setMinimumConfidenceThreshold(request.getMinimumConfidenceThreshold());
     decision.setConfidenceScore(consensus.getConsensusConfidenceScore());
     decision.setSupportingEvidenceIds(acceptedEvidenceIds(analysis.getAnalysisId()));
     decision.setFinalizedAt(Instant.now());
@@ -108,6 +123,21 @@ public class DecisionService {
     analysis.setStatus(AnalysisStatus.FINALIZED);
     store.saveAnalysis(analysis);
     return decision;
+  }
+
+  private static void requireSameRequest(
+      FinalDecision existing, String analysisId, FinalizeDecisionRequest request) {
+    boolean sameRequest =
+        Objects.equals(existing.getAnalysisId(), analysisId)
+            && Objects.equals(existing.getConsensusResultId(), request.getConsensusResultId())
+            && Objects.equals(
+                existing.getMinimumConfidenceThreshold(), request.getMinimumConfidenceThreshold());
+    if (!sameRequest) {
+      throw new ConflictException(
+          "requestId "
+              + request.getRequestId()
+              + " was already used with a different analysis or request body");
+    }
   }
 
   private List<String> acceptedEvidenceIds(String analysisId) {
