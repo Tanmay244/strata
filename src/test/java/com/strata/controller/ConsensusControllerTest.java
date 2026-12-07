@@ -10,6 +10,7 @@ import com.strata.model.AnalysisStatus;
 import com.strata.model.ConsensusResult;
 import com.strata.service.ConsensusService;
 import com.strata.store.InMemoryStore;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -19,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 class ConsensusControllerTest {
 
   @Test
+  @DisplayName("C4 | Serialize the computed consensus response")
   void returnsConsensusResponse() throws Exception {
     StubConsensusService service = new StubConsensusService();
     service.response = new ComputeConsensusResponse("con-1", "Approve", 0.75, 2);
@@ -36,6 +38,7 @@ class ConsensusControllerTest {
   }
 
   @Test
+  @DisplayName("C6 | Map service errors to the corresponding HTTP status")
   void mapsServiceErrorsToHttpStatus() throws Exception {
     StubConsensusService service = new StubConsensusService();
     service.failure = new ResponseStatusException(
@@ -46,6 +49,7 @@ class ConsensusControllerTest {
   }
 
   @Test
+  @DisplayName("C5 | Return the JSON response content type")
   void exposesJsonContentType() throws Exception {
     StubConsensusService service = new StubConsensusService();
     service.response = new ComputeConsensusResponse("con-1", "Approve", 1.0, 1);
@@ -57,6 +61,7 @@ class ConsensusControllerTest {
   }
 
   @Test
+  @DisplayName("C7 | Return conflict for a finalized analysis with stored consensus")
   void finalizedAnalysisWithExistingConsensusReturnsConflict() throws Exception {
     InMemoryStore store = new InMemoryStore();
     Analysis analysis = new Analysis();
