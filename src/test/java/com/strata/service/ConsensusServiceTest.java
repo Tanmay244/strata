@@ -1,5 +1,6 @@
 package com.strata.service;
 
+import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -31,7 +32,8 @@ class ConsensusServiceTest {
     store.saveEvidence(evidence("ev-3", "ana-1", "Reject", 0.2, AcceptanceStatus.ACCEPTED));
     store.saveEvidence(evidence("ev-4", "ana-1", "Approve", 0.9, AcceptanceStatus.REJECTED));
 
-    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus("ana-1");
+    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus(
+        OWNER, "ana-1");
 
     assertEquals("Approve", response.getConsensusClaim());
     assertEquals((0.7 / 0.9) * (0.7 / 2), response.getConsensusConfidenceScore(), 0.000001);
@@ -50,7 +52,8 @@ class ConsensusServiceTest {
     store.saveEvidence(evidence("ev-10", "ana-1", "approve", 0.4, AcceptanceStatus.ACCEPTED));
     store.saveEvidence(evidence("ev-2", "ana-1", "APPROVE", 0.7, AcceptanceStatus.ACCEPTED));
 
-    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus("ana-1");
+    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus(
+        OWNER, "ana-1");
 
     assertEquals("APPROVE", response.getConsensusClaim());
   }
@@ -64,7 +67,7 @@ class ConsensusServiceTest {
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> new ConsensusService(store).computeConsensus("ana-1"));
+        () -> new ConsensusService(store).computeConsensus(OWNER, "ana-1"));
 
     assertEquals(409, exception.getStatusCode().value());
     assertEquals(AnalysisStatus.OPEN, store.findAnalysis("ana-1").orElseThrow().getStatus());
@@ -81,7 +84,7 @@ class ConsensusServiceTest {
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> new ConsensusService(store).computeConsensus("ana-1"));
+        () -> new ConsensusService(store).computeConsensus(OWNER, "ana-1"));
 
     assertEquals(409, exception.getStatusCode().value());
     assertEquals(AnalysisStatus.OPEN, analysis.getStatus());
@@ -93,7 +96,7 @@ class ConsensusServiceTest {
   void rejectsUnknownAnalysis() {
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> new ConsensusService(new InMemoryStore()).computeConsensus("missing"));
+        () -> new ConsensusService(new InMemoryStore()).computeConsensus(OWNER, "missing"));
 
     assertEquals(404, exception.getStatusCode().value());
   }
@@ -107,8 +110,8 @@ class ConsensusServiceTest {
     store.saveEvidence(evidence("ev-1", "ana-1", "Approve", 1.0, AcceptanceStatus.ACCEPTED));
 
     ConsensusService service = new ConsensusService(store);
-    ComputeConsensusResponse first = service.computeConsensus("ana-1");
-    ComputeConsensusResponse second = service.computeConsensus("ana-1");
+    ComputeConsensusResponse first = service.computeConsensus(OWNER, "ana-1");
+    ComputeConsensusResponse second = service.computeConsensus(OWNER, "ana-1");
 
     assertEquals(first.getConsensusResultId(), second.getConsensusResultId());
     assertEquals(1, store.findConsensusByAnalysis("ana-1").stream().count());
@@ -125,7 +128,7 @@ class ConsensusServiceTest {
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> new ConsensusService(store).computeConsensus("ana-1"));
+        () -> new ConsensusService(store).computeConsensus(OWNER, "ana-1"));
 
     assertEquals(409, exception.getStatusCode().value());
     assertEquals(
@@ -141,7 +144,8 @@ class ConsensusServiceTest {
     store.saveEvidence(evidence("ev-1", "ana-1", "Approve", 0.1, AcceptanceStatus.ACCEPTED));
     store.saveEvidence(evidence("ev-2", "ana-1", "APPROVE", 0.2, AcceptanceStatus.ACCEPTED));
 
-    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus("ana-1");
+    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus(
+        OWNER, "ana-1");
 
     assertEquals(0.15, response.getConsensusConfidenceScore(), 0.000001);
   }
@@ -154,7 +158,8 @@ class ConsensusServiceTest {
     store.saveEvidence(evidence("ev-1", "ana-1", "Approve", 0.9, AcceptanceStatus.ACCEPTED));
     store.saveEvidence(evidence("ev-2", "ana-1", "APPROVE", 0.7, AcceptanceStatus.ACCEPTED));
 
-    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus("ana-1");
+    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus(
+        OWNER, "ana-1");
 
     assertEquals(0.8, response.getConsensusConfidenceScore(), 0.000001);
   }
@@ -169,7 +174,7 @@ class ConsensusServiceTest {
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> new ConsensusService(store).computeConsensus("ana-1"));
+        () -> new ConsensusService(store).computeConsensus(OWNER, "ana-1"));
 
     assertEquals(409, exception.getStatusCode().value());
     assertEquals(AnalysisStatus.OPEN, analysis.getStatus());
@@ -187,7 +192,7 @@ class ConsensusServiceTest {
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> new ConsensusService(store).computeConsensus("ana-1"));
+        () -> new ConsensusService(store).computeConsensus(OWNER, "ana-1"));
 
     assertEquals(409, exception.getStatusCode().value());
     assertEquals(AnalysisStatus.OPEN, analysis.getStatus());
@@ -204,7 +209,7 @@ class ConsensusServiceTest {
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> new ConsensusService(store).computeConsensus("ana-1"));
+        () -> new ConsensusService(store).computeConsensus(OWNER, "ana-1"));
 
     assertEquals(409, exception.getStatusCode().value());
     assertEquals(AnalysisStatus.OPEN, analysis.getStatus());
@@ -218,7 +223,7 @@ class ConsensusServiceTest {
   void rejectsBlankAnalysisId(String analysisId) {
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> new ConsensusService(new InMemoryStore()).computeConsensus(analysisId));
+        () -> new ConsensusService(new InMemoryStore()).computeConsensus(OWNER, analysisId));
 
     assertEquals(400, exception.getStatusCode().value());
   }
@@ -234,7 +239,7 @@ class ConsensusServiceTest {
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> new ConsensusService(store).computeConsensus("ana-1"));
+        () -> new ConsensusService(store).computeConsensus(OWNER, "ana-1"));
 
     assertEquals(409, exception.getStatusCode().value());
     assertEquals(AnalysisStatus.OPEN, analysis.getStatus());
@@ -244,6 +249,7 @@ class ConsensusServiceTest {
   private static Analysis analysis(String id, int minimumEvidenceCount) {
     Analysis analysis = new Analysis();
     analysis.setAnalysisId(id);
+    analysis.setOwnerClientId(OWNER);
     analysis.setMinimumEvidenceCount(minimumEvidenceCount);
     analysis.setStatus(AnalysisStatus.OPEN);
     return analysis;

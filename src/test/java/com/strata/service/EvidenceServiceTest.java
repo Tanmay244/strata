@@ -1,5 +1,6 @@
 package com.strata.service;
 
+import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -46,6 +47,7 @@ class EvidenceServiceTest {
     service = new EvidenceService(store, new ObjectMapper());
     analysis = new Analysis();
     analysis.setAnalysisId("ana-test");
+    analysis.setOwnerClientId(OWNER);
     analysis.setStatus(AnalysisStatus.OPEN);
     store.saveAnalysis(analysis);
   }
@@ -60,7 +62,7 @@ class EvidenceServiceTest {
     Map<String, Object> nested = new HashMap<>(Map.of("url", "https://example.com"));
     request.setMetadata(Map.of("support", nested));
 
-    SubmitEvidenceResponse response = service.submitEvidence("ana-test", request);
+    SubmitEvidenceResponse response = service.submitEvidence(OWNER, "ana-test", request);
     nested.put("url", "changed");
 
     Evidence saved = store.findEvidenceByAnalysis("ana-test").get(0);
@@ -86,34 +88,36 @@ class EvidenceServiceTest {
     SubmitEvidenceRequest request = request("req-1");
     request.setConfidenceScore(score);
     assertEquals(score == 0 ? 0 : score,
-        service.submitEvidence("ana-test", request).normalizedConfidenceScore());
+        service.submitEvidence(OWNER, "ana-test", request).normalizedConfidenceScore());
   }
 
   @Test
   @DisplayName("R1 | Replay the original receipt after finalization")
   void retryReturnsOriginalEvenAfterAnalysisCloses() {
-    final SubmitEvidenceResponse first = service.submitEvidence("ana-test", request("req-1"));
+    final SubmitEvidenceResponse first = service.submitEvidence(
+        OWNER, "ana-test", request("req-1"));
     analysis.setStatus(AnalysisStatus.FINALIZED);
-    assertEquals(first, service.submitEvidence("ana-test", request("req-1")));
+    assertEquals(first, service.submitEvidence(OWNER, "ana-test", request("req-1")));
     assertEquals(1, store.findEvidenceByAnalysis("ana-test").size());
   }
 
   @Test
   @DisplayName("R1, M1 | Treat absent metadata and an empty object as equivalent")
   void normalizedEquivalentRetryReturnsOriginal() {
-    final SubmitEvidenceResponse first = service.submitEvidence("ana-test", request("req-1"));
+    final SubmitEvidenceResponse first = service.submitEvidence(
+        OWNER, "ana-test", request("req-1"));
     SubmitEvidenceRequest retry = request("req-1");
     retry.setSourceId(" source-1 ");
     retry.setClaim("Accept\t the change");
     retry.setMetadata(Map.of());
-    assertEquals(first, service.submitEvidence("ana-test", retry));
+    assertEquals(first, service.submitEvidence(OWNER, "ana-test", retry));
   }
 
   @ParameterizedTest
   @DisplayName("R2 | Reject reuse of a request ID with changed evidence")
   @ValueSource(strings = {"sourceId", "claim", "confidenceScore", "evidenceType", "metadata"})
   void incompatibleRetryIsConflict(String field) {
-    service.submitEvidence("ana-test", request("req-1"));
+    service.submitEvidence(OWNER, "ana-test", request("req-1"));
     SubmitEvidenceRequest retry = request("req-1");
     switch (field) {
       case "sourceId" -> retry.setSourceId("different-source");
@@ -122,27 +126,27 @@ class EvidenceServiceTest {
       case "evidenceType" -> retry.setEvidenceType("different-type");
       default -> retry.setMetadata(Map.of("new", "value"));
     }
-    assertStatus(HttpStatus.CONFLICT, () -> service.submitEvidence("ana-test", retry));
+    assertStatus(HttpStatus.CONFLICT, () -> service.submitEvidence(OWNER, "ana-test", retry));
     assertEquals(1, store.findEvidenceByAnalysis("ana-test").size());
   }
 
   @Test
   @DisplayName("R2 | Reject reuse of a request ID for another analysis")
   void requestIdCannotReplayEvidenceFromAnotherAnalysis() {
-    service.submitEvidence("ana-test", request("req-1"));
+    service.submitEvidence(OWNER, "ana-test", request("req-1"));
     assertStatus(HttpStatus.CONFLICT,
-        () -> service.submitEvidence("ana-other", request("req-1")));
+        () -> service.submitEvidence(OWNER, "ana-other", request("req-1")));
     assertTrue(store.findEvidenceByAnalysis("ana-other").isEmpty());
   }
 
   @Test
   @DisplayName("R3 | Reject an exact duplicate sent with a new request ID")
   void identicalEvidenceWithNewRequestIdIsRejectedWithoutReservingId() {
-    service.submitEvidence("ana-test", request("req-1"));
+    service.submitEvidence(OWNER, "ana-test", request("req-1"));
     SubmitEvidenceRequest duplicate = request("req-2");
-    assertStatus(HttpStatus.CONFLICT, () -> service.submitEvidence("ana-test", duplicate));
+    assertStatus(HttpStatus.CONFLICT, () -> service.submitEvidence(OWNER, "ana-test", duplicate));
     duplicate.setSourceId("source-2");
-    SubmitEvidenceResponse next = service.submitEvidence("ana-test", duplicate);
+    SubmitEvidenceResponse next = service.submitEvidence(OWNER, "ana-test", duplicate);
     assertNotNull(next.evidenceId());
     assertEquals(2, store.findEvidenceByAnalysis("ana-test").size());
   }
@@ -150,18 +154,20 @@ class EvidenceServiceTest {
   @Test
   @DisplayName("S1 | Accept different evidence as separate records")
   void differentEvidenceCreatesDistinctRecords() {
-    final SubmitEvidenceResponse first = service.submitEvidence("ana-test", request("req-1"));
+    final SubmitEvidenceResponse first = service.submitEvidence(
+        OWNER, "ana-test", request("req-1"));
     SubmitEvidenceRequest next = request("req-2");
     next.setClaim("Reject the change");
-    assertNotEquals(first.evidenceId(), service.submitEvidence("ana-test", next).evidenceId());
+    assertNotEquals(first.evidenceId(), service.submitEvidence(
+        OWNER, "ana-test", next).evidenceId());
   }
 
   @Test
   @DisplayName("A2 | Reject an unknown analysis without reserving a request ID")
   void missingAnalysisDoesNotReserveRequestId() {
     assertStatus(HttpStatus.NOT_FOUND,
-        () -> service.submitEvidence("missing", request("req-1")));
-    assertNotNull(service.submitEvidence("ana-test", request("req-1")).evidenceId());
+        () -> service.submitEvidence(OWNER, "missing", request("req-1")));
+    assertNotNull(service.submitEvidence(OWNER, "ana-test", request("req-1")).evidenceId());
   }
 
   @ParameterizedTest
@@ -170,7 +176,7 @@ class EvidenceServiceTest {
   void rejectsNewEvidenceForClosedAnalysis(AnalysisStatus status) {
     analysis.setStatus(status);
     assertStatus(HttpStatus.CONFLICT,
-        () -> service.submitEvidence("ana-test", request("req-1")));
+        () -> service.submitEvidence(OWNER, "ana-test", request("req-1")));
     assertTrue(store.findEvidenceByAnalysis("ana-test").isEmpty());
     assertEquals(status, analysis.getStatus());
   }
@@ -187,10 +193,11 @@ class EvidenceServiceTest {
         case "claim" -> invalid.setClaim(value);
         default -> invalid.setEvidenceType(value);
       }
-      assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence("ana-test", invalid));
+      assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence(
+          OWNER, "ana-test", invalid));
     }
     assertTrue(store.findEvidenceByAnalysis("ana-test").isEmpty());
-    assertNotNull(service.submitEvidence("ana-test", request("req-1")).evidenceId());
+    assertNotNull(service.submitEvidence(OWNER, "ana-test", request("req-1")).evidenceId());
   }
 
   @ParameterizedTest
@@ -198,7 +205,7 @@ class EvidenceServiceTest {
   @NullAndEmptySource
   @ValueSource(strings = {" \t"})
   void rejectsMissingAnalysisId(String id) {
-    assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence(id, request("req-1")));
+    assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence(OWNER, id, request("req-1")));
   }
 
   // AI-generated (Codex)
@@ -209,13 +216,14 @@ class EvidenceServiceTest {
     String id = "a".repeat(length);
     Analysis target = new Analysis();
     target.setAnalysisId(id);
+    target.setOwnerClientId(OWNER);
     target.setStatus(AnalysisStatus.OPEN);
     store.saveAnalysis(target);
     if (expected == HttpStatus.OK) {
       assertEquals(AcceptanceStatus.ACCEPTED,
-          service.submitEvidence(id, request("req-1")).acceptanceStatus());
+          service.submitEvidence(OWNER, id, request("req-1")).acceptanceStatus());
     } else {
-      assertStatus(expected, () -> service.submitEvidence(id, request("req-1")));
+      assertStatus(expected, () -> service.submitEvidence(OWNER, id, request("req-1")));
       assertTrue(store.findEvidenceByAnalysis(id).isEmpty());
     }
   }
@@ -226,12 +234,13 @@ class EvidenceServiceTest {
   void rejectsOversizedClaimBeforeTrimming() {
     SubmitEvidenceRequest candidate = request("req-1");
     candidate.setClaim(" " + "x".repeat(4096));
-    assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence("ana-test", candidate));
+    assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence(
+        OWNER, "ana-test", candidate));
     assertTrue(store.findEvidenceByAnalysis("ana-test").isEmpty());
 
     candidate.setClaim("x".repeat(4096));
     assertEquals(AcceptanceStatus.ACCEPTED,
-        service.submitEvidence("ana-test", candidate).acceptanceStatus());
+        service.submitEvidence(OWNER, "ana-test", candidate).acceptanceStatus());
     assertEquals(1, store.findEvidenceByAnalysis("ana-test").size());
   }
 
@@ -242,17 +251,17 @@ class EvidenceServiceTest {
   void rejectsInvalidConfidence(double score) {
     SubmitEvidenceRequest invalid = request("req-1");
     invalid.setConfidenceScore(score);
-    assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence("ana-test", invalid));
+    assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence(OWNER, "ana-test", invalid));
     assertTrue(store.findEvidenceByAnalysis("ana-test").isEmpty());
   }
 
   @Test
   @DisplayName("B2, C1 | Reject a missing body or confidence score")
   void rejectsMissingBodyAndMissingConfidence() {
-    assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence("ana-test", null));
+    assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence(OWNER, "ana-test", null));
     SubmitEvidenceRequest invalid = request("req-1");
     invalid.setConfidenceScore(null);
-    assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence("ana-test", invalid));
+    assertStatus(HttpStatus.BAD_REQUEST, () -> service.submitEvidence(OWNER, "ana-test", invalid));
     assertTrue(store.findEvidenceByAnalysis("ana-test").isEmpty());
   }
 
@@ -263,7 +272,7 @@ class EvidenceServiceTest {
     try {
       List<Callable<SubmitEvidenceResponse>> tasks = new ArrayList<>();
       for (int i = 0; i < 24; i++) {
-        tasks.add(() -> service.submitEvidence("ana-test", request("req-1")));
+        tasks.add(() -> service.submitEvidence(OWNER, "ana-test", request("req-1")));
       }
       var results = executor.invokeAll(tasks, 5, TimeUnit.SECONDS);
       var expected = results.get(0).get();
@@ -287,7 +296,7 @@ class EvidenceServiceTest {
         String requestId = "req-" + i;
         tasks.add(() -> {
           try {
-            service.submitEvidence("ana-test", request(requestId));
+            service.submitEvidence(OWNER, "ana-test", request(requestId));
             return true;
           } catch (ResponseStatusException ex) {
             assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());

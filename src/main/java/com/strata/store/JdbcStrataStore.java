@@ -3,6 +3,7 @@ package com.strata.store;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.strata.common.Timestamps;
 import com.strata.model.AcceptanceStatus;
 import com.strata.model.Analysis;
 import com.strata.model.AnalysisStatus;
@@ -17,9 +18,12 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Postgres-backed {@link StrataStore}, active when {@code strata.store=postgres} (set by the
@@ -30,11 +34,21 @@ import org.springframework.stereotype.Component;
  * after changing it. Saves are upserts keyed the same way as {@link InMemoryStore}: analyses and
  * evidence by their own id, consensus results and decisions by analysis id.
  *
+ * <p>{@link #inAnalysisTransaction} locks the analysis row with {@code SELECT ... FOR UPDATE} for
+ * the whole transaction, so the status check and the writes that depend on it are atomic (L5).
+ * Receipts live in {@code idempotency_receipts} and survive restarts (L11).
+ *
  * <p>AI-assisted (Claude Code); see docs/ai-usage/tushar-mittal.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
  */
 @Component
 @ConditionalOnProperty(name = "strata.store", havingValue = "postgres")
 public class JdbcStrataStore implements StrataStore {
+
+  /** Named SQL parameter for a record's requestId. */
+  private static final String REQUEST_ID = "requestId";
 
   /** Column every record table uses to point at its analysis. */
   private static final String ANALYSIS_ID = "analysis_id";
@@ -44,14 +58,17 @@ public class JdbcStrataStore implements StrataStore {
 
   private final JdbcClient jdbc;
   private final ObjectMapper json;
+  private final TransactionTemplate transactions;
 
   /**
-   * Creates a store that runs SQL through {@code jdbc} and encodes JSON columns with a copy of
-   * {@code objectMapper}.
+   * Creates a store that runs SQL through {@code jdbc}, encodes JSON columns with a copy of
+   * {@code objectMapper}, and groups units of work in transactions from {@code transactionManager}.
    */
-  public JdbcStrataStore(JdbcClient jdbc, ObjectMapper objectMapper) {
+  public JdbcStrataStore(
+      JdbcClient jdbc, ObjectMapper objectMapper, PlatformTransactionManager transactionManager) {
     this.jdbc = jdbc;
     this.json = objectMapper.copy();
+    this.transactions = new TransactionTemplate(transactionManager);
   }
 
   @Override
@@ -63,10 +80,11 @@ public class JdbcStrataStore implements StrataStore {
   @Override
   public Analysis saveAnalysis(Analysis analysis) {
     jdbc.sql("""
-            INSERT INTO analyses (analysis_id, request_id, topic, description,
+            INSERT INTO analyses (analysis_id, client_id, request_id, topic, description,
                                   minimum_evidence_count, status, created_at)
-            VALUES (:id, :requestId, :topic, :description, :minimum, :status, :createdAt)
+            VALUES (:id, :owner, :requestId, :topic, :description, :minimum, :status, :createdAt)
             ON CONFLICT (analysis_id) DO UPDATE SET
+              client_id = EXCLUDED.client_id,
               request_id = EXCLUDED.request_id,
               topic = EXCLUDED.topic,
               description = EXCLUDED.description,
@@ -75,7 +93,8 @@ public class JdbcStrataStore implements StrataStore {
               created_at = EXCLUDED.created_at
             """)
         .param("id", analysis.getAnalysisId())
-        .param("requestId", analysis.getRequestId())
+        .param("owner", analysis.getOwnerClientId())
+        .param(REQUEST_ID, analysis.getRequestId())
         .param("topic", analysis.getTopic())
         .param("description", analysis.getDescription())
         .param("minimum", analysis.getMinimumEvidenceCount())
@@ -115,7 +134,7 @@ public class JdbcStrataStore implements StrataStore {
             """)
         .param("id", item.getEvidenceId())
         .param("analysisId", item.getAnalysisId())
-        .param("requestId", item.getRequestId())
+        .param(REQUEST_ID, item.getRequestId())
         .param("sourceId", item.getSourceId())
         .param("claim", item.getClaim())
         .param("evidenceType", item.getEvidenceType())
@@ -187,7 +206,7 @@ public class JdbcStrataStore implements StrataStore {
             """)
         .param("id", decision.getDecisionId())
         .param("analysisId", decision.getAnalysisId())
-        .param("requestId", decision.getRequestId())
+        .param(REQUEST_ID, decision.getRequestId())
         .param("consensusId", decision.getConsensusResultId())
         .param("decision", decision.getFinalDecision())
         .param("threshold", decision.getMinimumConfidenceThreshold())
@@ -206,9 +225,81 @@ public class JdbcStrataStore implements StrataStore {
         .optional();
   }
 
+  @Override
+  public Optional<Evidence> findEvidence(String evidenceId) {
+    return jdbc.sql("SELECT * FROM evidence WHERE evidence_id = :id")
+        .param("id", evidenceId)
+        .query(this::toEvidence)
+        .optional();
+  }
+
+  @Override
+  public Optional<FinalDecision> findDecision(String decisionId) {
+    return jdbc.sql("SELECT * FROM final_decisions WHERE decision_id = :id")
+        .param("id", decisionId)
+        .query(this::toDecision)
+        .optional();
+  }
+
+  @Override
+  public Optional<String> findReceipt(String clientId, String operation, String requestId) {
+    return jdbc.sql("""
+            SELECT record_id FROM idempotency_receipts
+            WHERE client_id = :client AND operation = :operation AND request_id = :requestId
+            """)
+        .param("client", clientId)
+        .param("operation", operation)
+        .param(REQUEST_ID, requestId)
+        .query(String.class)
+        .optional();
+  }
+
+  @Override
+  public boolean saveReceipt(
+      String clientId, String operation, String requestId, String recordId) {
+    int inserted = jdbc.sql("""
+            INSERT INTO idempotency_receipts (client_id, operation, request_id, record_id,
+                                              created_at)
+            VALUES (:client, :operation, :requestId, :recordId, :createdAt)
+            ON CONFLICT DO NOTHING
+            """)
+        .param("client", clientId)
+        .param("operation", operation)
+        .param(REQUEST_ID, requestId)
+        .param("recordId", recordId)
+        .param("createdAt", toTimestamp(Timestamps.now()))
+        .update();
+    return inserted == 1;
+  }
+
+  @Override
+  public int purgeReceiptsBefore(Instant cutoff) {
+    return jdbc.sql("DELETE FROM idempotency_receipts WHERE created_at < :cutoff")
+        .param("cutoff", toTimestamp(cutoff))
+        .update();
+  }
+
+  @Override
+  public <T> T inTransaction(Supplier<T> work) {
+    return transactions.execute(status -> work.get());
+  }
+
+  @Override
+  public <T> T inAnalysisTransaction(String analysisId, Supplier<T> work) {
+    return transactions.execute(status -> {
+      // Holds the row lock until commit or rollback. No row: nothing to lock, work reports it.
+      jdbc.sql("SELECT analysis_id FROM analyses WHERE analysis_id = :id FOR UPDATE")
+          .param("id", analysisId)
+          .query(String.class)
+          .optional();
+      return work.get();
+    });
+  }
+
   private Analysis toAnalysis(ResultSet row, int rowNumber) throws SQLException {
     Analysis analysis = new Analysis();
     analysis.setAnalysisId(row.getString(ANALYSIS_ID));
+    analysis.setOwnerClientId(row.getString("client_id"));
     analysis.setRequestId(row.getString("request_id"));
     analysis.setTopic(row.getString("topic"));
     analysis.setDescription(row.getString("description"));

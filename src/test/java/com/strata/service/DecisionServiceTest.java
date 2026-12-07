@@ -1,5 +1,6 @@
 package com.strata.service;
 
+import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,7 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -40,7 +41,9 @@ class DecisionServiceTest {
   private static final String ANALYSIS_ID = "ana-1";
   private static final String CONSENSUS_ID = "con-1";
 
-  @Mock private InMemoryStore store;
+  // A spy on a real store: the service needs real receipts and transactions, and the tests can
+  // still stub reads and verify saves. Changed from a mock for W2 (#31), AI-assisted (Claude Code).
+  @Spy private InMemoryStore store = new InMemoryStore();
 
   private DecisionService service;
   private Analysis analysis;
@@ -50,6 +53,7 @@ class DecisionServiceTest {
     service = new DecisionService(store);
     analysis = new Analysis();
     analysis.setAnalysisId(ANALYSIS_ID);
+    analysis.setOwnerClientId(OWNER);
     analysis.setStatus(AnalysisStatus.READY);
 
     ConsensusResult consensus = new ConsensusResult();
@@ -89,7 +93,7 @@ class DecisionServiceTest {
   @Test
   void finalizesDecisionFromConsensus() {
     FinalizeDecisionResponse response =
-        service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5));
+        service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5));
 
     assertEquals("dec-1", response.getDecisionId());
     assertEquals("adopt option A", response.getFinalDecision());
@@ -108,7 +112,7 @@ class DecisionServiceTest {
   @Test
   void skipsThresholdCheckWhenNotSupplied() {
     FinalizeDecisionResponse response =
-        service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
+        service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
 
     assertEquals(AnalysisStatus.FINALIZED, response.getAnalysisStatus());
   }
@@ -116,7 +120,7 @@ class DecisionServiceTest {
   @Test
   void acceptsScoreExactlyAtThreshold() {
     FinalizeDecisionResponse response =
-        service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.8));
+        service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.8));
 
     assertEquals("dec-1", response.getDecisionId());
   }
@@ -124,9 +128,9 @@ class DecisionServiceTest {
   @Test
   void repeatedRequestIdReturnsOriginalDecision() {
     FinalizeDecisionResponse first =
-        service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
+        service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
     FinalizeDecisionResponse second =
-        service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
+        service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
 
     assertEquals(first.getDecisionId(), second.getDecisionId());
     assertEquals(AnalysisStatus.FINALIZED, second.getAnalysisStatus());
@@ -140,9 +144,9 @@ class DecisionServiceTest {
   @Test
   void repeatedRequestIdWithSameThresholdReturnsOriginalDecision() {
     FinalizeDecisionResponse first =
-        service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5));
+        service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5));
     FinalizeDecisionResponse second =
-        service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5));
+        service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5));
 
     assertEquals(first.getDecisionId(), second.getDecisionId());
     verify(store, times(1)).saveDecision(any(FinalDecision.class));
@@ -150,70 +154,71 @@ class DecisionServiceTest {
 
   @Test
   void repeatedRequestIdForDifferentAnalysisIsRejected() {
-    service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
+    service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
 
     assertThrows(
         ConflictException.class,
-        () -> service.finalizeDecision("ana-2", request("req-1", CONSENSUS_ID, null)));
+        () -> service.finalizeDecision(OWNER, "ana-2", request("req-1", CONSENSUS_ID, null)));
     verify(store, times(1)).saveDecision(any(FinalDecision.class));
   }
 
   @Test
   void repeatedRequestIdWithDifferentConsensusResultIdIsRejected() {
-    service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
+    service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
 
     assertThrows(
         ConflictException.class,
-        () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", "con-other", null)));
+        () -> service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", "con-other", null)));
     verify(store, times(1)).saveDecision(any(FinalDecision.class));
   }
 
   @Test
   void repeatedRequestIdWithDifferentThresholdIsRejected() {
-    service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5));
+    service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5));
 
     assertThrows(
         ConflictException.class,
-        () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.9)));
+        () -> service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.9)));
     verify(store, times(1)).saveDecision(any(FinalDecision.class));
   }
 
   @Test
   void repeatedRequestIdThatAddsThresholdIsRejected() {
-    service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
+    service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, null));
 
     assertThrows(
         ConflictException.class,
-        () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5)));
+        () -> service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.5)));
   }
 
   @Test
   void rejectsNullBody() {
-    assertThrows(InvalidRequestException.class, () -> service.finalizeDecision(ANALYSIS_ID, null));
+    assertThrows(InvalidRequestException.class, () -> service.finalizeDecision(
+        OWNER, ANALYSIS_ID, null));
   }
 
   @Test
   void rejectsMissingRequestId() {
     assertThrows(
         InvalidRequestException.class,
-        () -> service.finalizeDecision(ANALYSIS_ID, request(null, CONSENSUS_ID, null)));
+        () -> service.finalizeDecision(OWNER, ANALYSIS_ID, request(null, CONSENSUS_ID, null)));
   }
 
   @Test
   void rejectsMissingConsensusResultId() {
     assertThrows(
         InvalidRequestException.class,
-        () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", " ", null)));
+        () -> service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", " ", null)));
   }
 
   @Test
   void rejectsThresholdOutOfRange() {
     assertThrows(
         InvalidRequestException.class,
-        () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 1.5)));
+        () -> service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, 1.5)));
     assertThrows(
         InvalidRequestException.class,
-        () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, -0.1)));
+        () -> service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, -0.1)));
   }
 
   @Test
@@ -222,7 +227,7 @@ class DecisionServiceTest {
 
     assertThrows(
         ResourceNotFoundException.class,
-        () -> service.finalizeDecision("missing", request("req-1", CONSENSUS_ID, null)));
+        () -> service.finalizeDecision(OWNER, "missing", request("req-1", CONSENSUS_ID, null)));
   }
 
   @Test
@@ -231,7 +236,7 @@ class DecisionServiceTest {
 
     assertThrows(
         ConflictException.class,
-        () -> service.finalizeDecision(ANALYSIS_ID, request("req-2", CONSENSUS_ID, null)));
+        () -> service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-2", CONSENSUS_ID, null)));
     verify(store, never()).saveDecision(any(FinalDecision.class));
   }
 
@@ -241,7 +246,7 @@ class DecisionServiceTest {
 
     assertThrows(
         UnprocessableException.class,
-        () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, null)));
+        () -> service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, null)));
     verify(store, never()).saveDecision(any(FinalDecision.class));
   }
 
@@ -250,7 +255,8 @@ class DecisionServiceTest {
     UnprocessableException ex =
         assertThrows(
             UnprocessableException.class,
-            () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", "con-other", null)));
+            () -> service.finalizeDecision(
+                OWNER, ANALYSIS_ID, request("req-1", "con-other", null)));
 
     assertTrue(ex.getMessage().contains("does not match"));
     verify(store, never()).saveDecision(any(FinalDecision.class));
@@ -260,7 +266,7 @@ class DecisionServiceTest {
   void rejectsConfidenceBelowThreshold() {
     assertThrows(
         UnprocessableException.class,
-        () -> service.finalizeDecision(ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.9)));
+        () -> service.finalizeDecision(OWNER, ANALYSIS_ID, request("req-1", CONSENSUS_ID, 0.9)));
     assertEquals(AnalysisStatus.READY, analysis.getStatus());
     verify(store, never()).saveDecision(any(FinalDecision.class));
   }
