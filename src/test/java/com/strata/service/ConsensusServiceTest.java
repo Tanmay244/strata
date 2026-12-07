@@ -9,6 +9,7 @@ import com.strata.model.Analysis;
 import com.strata.model.AnalysisStatus;
 import com.strata.model.Evidence;
 import com.strata.store.InMemoryStore;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -35,6 +36,7 @@ class ConsensusServiceTest {
   }
 
   @Test
+  @DisplayName("P2 | consensus preserves the claim from the lowest numeric evidence ID")
   void preservesClaimSpellingFromLowestNumericEvidenceId() {
     InMemoryStore store = new InMemoryStore();
     store.saveAnalysis(analysis("ana-1", 2));

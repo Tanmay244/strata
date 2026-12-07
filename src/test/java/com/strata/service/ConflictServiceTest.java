@@ -34,7 +34,7 @@ class ConflictServiceTest {
   }
 
   @Test
-  @DisplayName("P1: evidence is ordered numerically with a default threshold")
+  @DisplayName("P1 | evidence is ordered numerically with a default threshold")
   void defaultThresholdReturnsAlignedConflictWithoutChangingEvidence() {
     Evidence first = evidence("ev-2", "agent-a", "APPROVE", 0.9);
     Evidence second = evidence("ev-10", "agent-b", "REJECT", 0.7);

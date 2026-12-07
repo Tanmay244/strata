@@ -39,6 +39,7 @@ class ConflictControllerTest {
   private ConflictService service;
 
   @Test
+  @DisplayName("P1 | omitted threshold uses the default")
   void omittedThresholdIsPassedToServiceAndConflictReportIsSerialized() throws Exception {
     // Isolate HTTP binding and serialization; the service tests own the scoring calculation.
     when(service.detectConflicts("ana-1", null)).thenReturn(new DetectConflictsResponse(
@@ -57,9 +58,9 @@ class ConflictControllerTest {
     verify(service).detectConflicts("ana-1", null);
   }
 
-  @ParameterizedTest
+  @ParameterizedTest(name = "{displayName} [{arguments}]")
   @CsvSource({"0, 0.0", "1, 1.0", ".5, 0.5"})
-  @DisplayName("P2: decimal values at and between the endpoints bind to a number")
+  @DisplayName("P2 | decimal values at and between the endpoints bind to a number")
   void acceptsDecimalThreshold(String threshold, double expected) throws Exception {
     when(service.detectConflicts("ana-1", expected)).thenReturn(new DetectConflictsResponse(
         List.of(), List.of(), List.of()));
@@ -70,9 +71,9 @@ class ConflictControllerTest {
     verify(service).detectConflicts("ana-1", expected);
   }
 
-  @ParameterizedTest
+  @ParameterizedTest(name = "{displayName} [{arguments}]")
   @ValueSource(strings = {"", "0.5d", "0.5f", "0x1.0p-1", "5e-1", "-0.01", "1.00000000000000001"})
-  @DisplayName("P3: malformed or out-of-range thresholds return 400")
+  @DisplayName("P3 | malformed or out-of-range thresholds return 400")
   void rejectsInvalidThreshold(String threshold) throws Exception {
     mvc.perform(get("/analyses/ana-1/conflicts").param("conflictThreshold", threshold))
         .andExpect(status().isBadRequest());
