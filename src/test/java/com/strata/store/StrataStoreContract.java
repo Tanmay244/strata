@@ -1,6 +1,7 @@
 package com.strata.store;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,6 +13,8 @@ import com.strata.model.AnalysisStatus;
 import com.strata.model.ConsensusResult;
 import com.strata.model.Evidence;
 import com.strata.model.FinalDecision;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -188,6 +191,75 @@ abstract class StrataStoreContract {
   @Test
   void unknownDecisionIsEmpty() {
     assertTrue(store.findDecisionByAnalysis(savedAnalysisId()).isEmpty());
+  }
+
+  @Test
+  void evidenceIsFoundByItsOwnId() {
+    Evidence saved = store.saveEvidence(evidence(store.newId("ev"), savedAnalysisId()));
+
+    assertEquals(saved.getClaim(), store.findEvidence(saved.getEvidenceId()).orElseThrow()
+        .getClaim());
+    assertTrue(store.findEvidence("ev-404").isEmpty());
+  }
+
+  @Test
+  void savingDecisionAgainReplacesItAndItsIdLookup() {
+    String analysisId = savedAnalysisId();
+    String consensusId = store.saveConsensus(
+        consensus(store.newId("con"), analysisId, 0.8)).getConsensusResultId();
+    FinalDecision first = store.saveDecision(decision(analysisId, consensusId, null));
+    FinalDecision second = store.saveDecision(decision(analysisId, consensusId, 0.5));
+
+    assertEquals(second.getDecisionId(),
+        store.findDecisionByAnalysis(analysisId).orElseThrow().getDecisionId());
+    assertEquals(0.5, store.findDecision(second.getDecisionId()).orElseThrow()
+        .getMinimumConfidenceThreshold());
+    assertTrue(store.findDecision(first.getDecisionId()).isEmpty());
+  }
+
+  @Test
+  void receiptIsFoundByOperationAndRequestId() {
+    assertTrue(store.saveReceipt("create-analysis", "req-1", "ana-1"));
+
+    assertEquals("ana-1", store.findReceipt("create-analysis", "req-1").orElseThrow());
+    assertTrue(store.findReceipt("create-analysis", "req-2").isEmpty());
+    assertTrue(store.findReceipt("submit-evidence", "req-1").isEmpty());
+  }
+
+  @Test
+  void secondReceiptForTheSameRequestIsRefusedAndKeepsTheFirst() {
+    assertTrue(store.saveReceipt("create-analysis", "req-1", "ana-1"));
+
+    assertFalse(store.saveReceipt("create-analysis", "req-1", "ana-2"));
+    assertEquals("ana-1", store.findReceipt("create-analysis", "req-1").orElseThrow());
+  }
+
+  @Test
+  void sameRequestIdIsIndependentPerOperation() {
+    assertTrue(store.saveReceipt("create-analysis", "req-1", "ana-1"));
+    assertTrue(store.saveReceipt("submit-evidence", "req-1", "ev-2"));
+
+    assertEquals("ev-2", store.findReceipt("submit-evidence", "req-1").orElseThrow());
+  }
+
+  @Test
+  void receiptsCreatedBeforeTheCutoffAreDeleted() {
+    store.saveReceipt("create-analysis", "req-1", "ana-1");
+    store.saveReceipt("create-analysis", "req-2", "ana-2");
+
+    assertEquals(0, store.purgeReceiptsBefore(Instant.now().minus(Duration.ofHours(1))));
+    assertEquals(2, store.purgeReceiptsBefore(Instant.now().plus(Duration.ofHours(1))));
+    assertTrue(store.findReceipt("create-analysis", "req-1").isEmpty());
+  }
+
+  @Test
+  void transactionsReturnTheirWorkResult() {
+    String analysisId = savedAnalysisId();
+
+    assertEquals("done", store.inTransaction(() -> "done"));
+    assertEquals(analysisId, store.inAnalysisTransaction(analysisId,
+        () -> store.findAnalysis(analysisId).orElseThrow().getAnalysisId()));
+    assertEquals("none", store.inAnalysisTransaction("ana-404", () -> "none"));
   }
 
   private String savedAnalysisId() {
