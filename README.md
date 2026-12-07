@@ -1,7 +1,7 @@
 # Strata
 
 Spring Boot service that collects evidence for an analysis, detects conflicts, computes a
-consensus, and records a final decision. All data is held in memory.
+consensus, and records a final decision. The default configuration holds data in memory.
 
 ## Style checker
 
@@ -33,12 +33,12 @@ docker build -t strata:local .
 docker run --rm -p 8080:8080 strata:local
 ```
 
-The service is available at `http://localhost:8080`. Data is held in memory and is cleared when
-the container stops.
+The service is available at `http://localhost:8080`. With the default configuration, data is held
+in memory and is cleared when the container stops.
 
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
-  (current: **90.09% branch**, 200/222 branches — minimum enforced is 80%)
+  (current: **89.75% branch**, 219/244 branches — minimum enforced is 80%)
 - **Checkstyle report:** `target/checkstyle-result.xml`
   (build fails on any violation; must be clean to proceed)
 
@@ -76,7 +76,7 @@ src/main/java/com/strata/
   service/     one service per operation, holds the business logic
   dto/         request and response bodies per operation
   model/       Analysis, Evidence, ConsensusResult, FinalDecision and status enums
-  store/       in-memory stores for analyses, evidence, decisions, consensus and clients
+  store/       store interfaces, default in-memory stores and PostgreSQL JDBC implementations
   auth/        bearer-token authentication filter
   common/      IdempotencyHelper, GlobalExceptionHandler, custom HTTP exceptions
 ```
@@ -89,8 +89,12 @@ Configuration locations:
 - `google_checks.xml`: bundled in the Checkstyle dependency; there is no local ruleset file.
 - `postman/m3-submit-evidence.postman_collection.json`: M3 API tests and local URL/analysis variables.
 
-The service stores data, client registrations, and idempotency receipts in memory; restarting
-clears them.
+By default, the service stores data, client registrations, and idempotency receipts in memory;
+restarting clears them. PostgreSQL JDBC stores and a `postgres` profile are present, but schema
+migrations, durable idempotency, and real-database integration tests remain follow-up work.
+The profile reads `STRATA_DB_URL`, `STRATA_DB_USER`, and `STRATA_DB_PASSWORD` from the environment;
+see `src/main/resources/application-postgres.properties`. The examples below use the default
+in-memory configuration and require no database.
 
 ## Endpoints
 
@@ -129,11 +133,13 @@ with confidence scores `1.0` and `0.1` have disagreement `0.55`, confidence gap 
 otherwise). This provides repeatable, testable output without attempting to interpret the meaning
 of arbitrary prose.
 
-The service currently uses in-memory stores; restarting it clears analyses, evidence, decisions,
-consensus results, and clients. Persistent storage is tracked in issues #29-32. Deployment
-workflow, Terraform, and runbook scaffolding are available, but a working Cloud Run deployment
-still depends on issue #49 and authorized GCP setup. Until persistence and deployment are complete,
-this repository does not provide durable data or a public service URL.
+The service defaults to in-memory stores; restarting it clears analyses, evidence, decisions,
+consensus results, and clients. Store interfaces and PostgreSQL JDBC implementations have landed
+under issue #29. Schema migrations (#30), durable idempotency and atomic transitions (#31), and
+real-database integration tests (#32) remain follow-up work, so the default setup still provides
+no durable data. Deployment workflow, Terraform, and runbook scaffolding are available, but a
+working Cloud Run deployment still depends on completing persistence, issue #49, and authorized
+GCP setup. No verified public service URL is available yet.
 
 ## Authentication and client identity
 
@@ -162,7 +168,7 @@ holds its own token, not an IP address or a person. Two instances on two machine
 `POST /clients` once, save their token, and get different `clientId`s. The service identifies
 every request by its token. Ownership of analyses and per-client `requestId` scoping follow in a
 later change (#35). Registration is open and has no rate limit, tokens do not expire, and clients
-are lost on restart until persistence lands. Design note: `docs/design/0001-client-identity.md`.
+are lost on restart in the default in-memory mode. Design note: `docs/design/0001-client-identity.md`.
 
 The end-to-end walkthrough below includes authentication on every protected request. The later
 endpoint-specific `curl` examples omit the `Authorization` header for brevity; add it to each
@@ -604,6 +610,8 @@ into this repository.
 |---|---|---|---|
 | Spring Boot | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot) | Application framework and dependency-management BOM |
 | Spring Web MVC | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework/spring-webmvc) | REST endpoints |
+| Spring JDBC starter | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-jdbc/3.3.5) | JDBC store support and connection-pool configuration |
+| PostgreSQL JDBC driver | 42.7.4 (managed by Spring Boot 3.3.5) | [Maven Central](https://central.sonatype.com/artifact/org.postgresql/postgresql/42.7.4) | Runtime driver for the PostgreSQL stores |
 | Spring Validation | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-validation) | Request validation support |
 | Jackson | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/com.fasterxml.jackson.core/jackson-databind) | JSON serialization and deserialization |
 | JUnit 5 and Mockito | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-test) | Automated tests and test doubles |
@@ -622,8 +630,9 @@ into this repository.
 | Terraform Google provider | 7.1.1 | [Terraform Registry](https://registry.terraform.io/providers/hashicorp/google/7.1.1) | Configures Google Cloud infrastructure |
 | Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | Optional Postman collection runner |
 
-The application does not currently use PostgreSQL, Flyway, Testcontainers, or Google Cloud Java
-libraries; add them to this list if introduced by persistence or deployment work.
+PostgreSQL JDBC support is included. The application does not currently include Flyway,
+Testcontainers, or Google Cloud Java libraries; add them to this list when introduced by
+persistence or deployment work.
 
 ## AI documentation
 
@@ -659,5 +668,6 @@ Local build and test require Java 17 and Maven 3.9+; cloud deployment has separa
 Terraform configuration, a manual deploy/destroy workflow, and the credential-safe runbook are
 under [`infra/`](infra/) and [`docs/deployment/runbook.md`](docs/deployment/runbook.md). The
 workflow uses GitHub OIDC with Workload Identity Federation, not a stored service-account key.
-Deployment is gated on the Dockerfile and W2 PostgreSQL persistence work landing; no public
-service URL is available yet.
+The Dockerfile and initial PostgreSQL stores have landed. Deployment still depends on the
+remaining W2 schema, durable-idempotency, and database-test work, plus verified GCP configuration;
+no public service URL is available yet.
