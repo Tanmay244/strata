@@ -39,8 +39,12 @@ in memory and is cleared when the container stops.
 ### Run with Postgres
 
 By default the service keeps everything in memory. The `postgres` profile stores clients,
-analyses, evidence, consensus results, decisions and idempotency receipts in Postgres instead.
-Flyway creates the tables on startup from `src/main/resources/db/migration/`.
+analyses, evidence, consensus results and decisions in Postgres instead. Flyway creates the
+tables on startup from `src/main/resources/db/migration/`.
+
+Idempotency receipts are not persisted yet, in either profile. They live in per-process memory
+and reset when the service restarts, so retrying a `requestId` after a restart creates a new
+record. The `idempotency_receipts` table exists but stays empty until issue #31 lands.
 
 ```bash
 docker compose up --build        # Postgres 16 + the service on http://localhost:8080
@@ -121,7 +125,8 @@ Configuration locations:
 - `postman/m3-submit-evidence.postman_collection.json`: M3 API tests and local URL/analysis variables.
 
 With the default profile the service stores data and idempotency receipts in memory; restarting
-clears both. With the `postgres` profile, data survives restarts (see "Run with Postgres").
+clears both. With the `postgres` profile, data survives restarts but idempotency receipts still
+do not (see "Run with Postgres").
 
 ## Endpoints
 
@@ -162,9 +167,9 @@ of arbitrary prose.
 
 The service defaults to in-memory stores; restarting it clears analyses, evidence, decisions,
 consensus results, and clients. Store interfaces and PostgreSQL JDBC implementations have landed
-under issue #29. Schema migrations (#30), durable idempotency and atomic transitions (#31), and
-real-database integration tests (#32) remain follow-up work, so the default setup still provides
-no durable data. Deployment workflow, Terraform, and runbook scaffolding are available, but a
+under issue #29, and Flyway schema migrations under #30. Durable idempotency and atomic
+transitions (#31) and real-database integration tests (#32) remain follow-up work, and the default
+setup still provides no durable data. Deployment workflow, Terraform, and runbook scaffolding are available, but a
 working Cloud Run deployment still depends on completing persistence, issue #49, and authorized
 GCP setup. No verified public service URL is available yet.
 
@@ -206,7 +211,8 @@ protected call. The Postman collections and fixture launchers do not send a toke
 
 Operations that create records take a `requestId`. Use one `IdempotencyHelper<T>` per
 operation: `getOrCreate(requestId, () -> newRecord)` returns the existing record when the same
-`requestId` is sent again.
+`requestId` is sent again. Receipts are held in memory in both profiles, so a retry after a
+restart is treated as a new request until issue #31 lands.
 
 ## End-to-end usage walkthrough
 
