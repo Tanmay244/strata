@@ -1,13 +1,13 @@
 package com.strata.service;
 
+import com.strata.common.Timestamps;
 import com.strata.dto.ComputeConsensusResponse;
 import com.strata.model.AcceptanceStatus;
 import com.strata.model.Analysis;
 import com.strata.model.AnalysisStatus;
 import com.strata.model.ConsensusResult;
 import com.strata.model.Evidence;
-import com.strata.store.InMemoryStore;
-import java.time.Instant;
+import com.strata.store.StrataStore;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -23,9 +23,9 @@ public class ConsensusService {
 
   private static final int MIN_POSITIVE_EVIDENCE_COUNT = 1;
 
-  private final InMemoryStore store;
+  private final StrataStore store;
 
-  public ConsensusService(InMemoryStore store) {
+  public ConsensusService(StrataStore store) {
     this.store = store;
   }
 
@@ -131,7 +131,7 @@ public class ConsensusService {
     result.setConsensusClaim(selection.claim());
     result.setConsensusConfidenceScore(selection.confidence());
     result.setEvidenceCount(selection.evidenceCount());
-    result.setCreatedAt(Instant.now());
+    result.setCreatedAt(Timestamps.now());
     return store.saveConsensus(result);
   }
 
