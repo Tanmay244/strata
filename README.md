@@ -1,7 +1,7 @@
 # Strata
 
 Spring Boot service that collects evidence for an analysis, detects conflicts, computes a
-consensus, and records a final decision. All data is held in memory.
+consensus, and records a final decision. The default configuration holds data in memory.
 
 ## Style checker
 
@@ -33,14 +33,40 @@ docker build -t strata:local .
 docker run --rm -p 8080:8080 strata:local
 ```
 
-The service is available at `http://localhost:8080`. Data is held in memory and is cleared when
-the container stops.
+The service is available at `http://localhost:8080`. With the default configuration, data is held
+in memory and is cleared when the container stops.
 
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
-  (current: **90.09% branch**, 200/222 branches — minimum enforced is 80%)
+  (current: **89.75% branch**, 219/244 branches — minimum enforced is 80%)
 - **Checkstyle report:** `target/checkstyle-result.xml`
   (build fails on any violation; must be clean to proceed)
+
+### CI
+
+The GitHub Actions workflow runs for pull requests targeting `main`, pushes to `main`, and `v*`
+tags. It has five checks:
+
+- **Style (Checkstyle, Google Java Style)** runs `mvn -B -ntp checkstyle:check`.
+- **Static analysis (SpotBugs + find-sec-bugs, PMD)** runs
+  `mvn -B -ntp -DskipTests compile spotbugs:check pmd:check`.
+- **Unit, class, integration and API tests + coverage** runs `mvn -B -ntp verify`.
+- **Infrastructure (Terraform format and validate)** checks formatting and validates both Terraform roots.
+- **Container image build** builds the image without publishing.
+
+The test job also runs the client CLI tests with `node --test client/strata.test.mjs`.
+To run the checks locally, use the commands above, then:
+
+```bash
+mvn -B -ntp -DskipTests compile spotbugs:check pmd:check
+node --test client/strata.test.mjs
+terraform fmt -check -recursive infra
+terraform -chdir=infra/bootstrap init -backend=false -input=false
+terraform -chdir=infra/bootstrap validate
+terraform -chdir=infra/terraform init -backend=false -input=false
+terraform -chdir=infra/terraform validate
+docker build -t strata:local .
+```
 
 ## Project layout
 
@@ -50,7 +76,8 @@ src/main/java/com/strata/
   service/     one service per operation, holds the business logic
   dto/         request and response bodies per operation
   model/       Analysis, Evidence, ConsensusResult, FinalDecision and status enums
-  store/       InMemoryStore, the shared datastore
+  store/       store interfaces, default in-memory stores and PostgreSQL JDBC implementations
+  auth/        bearer-token authentication filter
   common/      IdempotencyHelper, GlobalExceptionHandler, custom HTTP exceptions
 ```
 
@@ -62,29 +89,61 @@ Configuration locations:
 - `google_checks.xml`: bundled in the Checkstyle dependency; there is no local ruleset file.
 - `postman/m3-submit-evidence.postman_collection.json`: M3 API tests and local URL/analysis variables.
 
-The service stores data and idempotency receipts in memory; restarting clears both.
+By default, the service stores data, client registrations, and idempotency receipts in memory;
+restarting clears them. PostgreSQL JDBC stores and a `postgres` profile are present, but schema
+migrations, durable idempotency, and real-database integration tests remain follow-up work.
+The profile reads `STRATA_DB_URL`, `STRATA_DB_USER`, and `STRATA_DB_PASSWORD` from the environment;
+see `src/main/resources/application-postgres.properties`. The examples below use the default
+in-memory configuration and require no database.
 
 ## Endpoints
 
-All five operations are implemented: M2 (Create Analysis, Finalize Decision), M3 (Submit Evidence),
-M4 (Detect Conflicts), and M5 (Compute Consensus).
+All five analysis operations are implemented: M2 (Create Analysis and Finalize Decision), M3
+(Submit Evidence), M4 (Detect Conflicts), and M5 (Compute Consensus). Client registration is also
+available.
 
-| Operation | Endpoint | Milestone |
-|---|---|---|
-| Create Analysis | `POST /analyses` | M2 |
-| Submit Evidence | `POST /analyses/{analysisId}/evidence` | M3 |
-| Detect Conflicts | `GET /analyses/{analysisId}/conflicts?conflictThreshold=` (read-only) | M4 |
-| Compute Consensus | `POST /analyses/{analysisId}/consensus` | M5 |
-| Finalize Decision | `POST /analyses/{analysisId}/decision` | M2 |
+| Operation | Method and path | Request | Success response | Application error statuses |
+|---|---|---|---|---|
+| Register client | `POST /clients` | JSON: required `name` (nonblank; at most 100 characters after trimming) | `201`; `clientId`, `name`, one-time `token`, `createdAt` | `400` invalid or missing body/name |
+| Create analysis | `POST /analyses` | JSON: required `requestId`, `topic`; optional `description`, `minimumEvidenceCount` (default `1`, minimum `1`) | `201` new analysis or `200` replay; `analysisId`, `status`, `createdAt`, `minimumEvidenceCount` | `400` invalid or missing fields, `409` same `requestId` with different fields |
+| Submit evidence | `POST /analyses/{analysisId}/evidence` | JSON: required `requestId`, `sourceId`, `claim`, `confidenceScore`, `evidenceType`; optional object `metadata` | `200`; `evidenceId`, `normalizedConfidenceScore`, `submittedAt`, `acceptanceStatus` | `400` invalid input, `404` unknown analysis, `409` closed analysis, conflicting retry or duplicate |
+| Detect conflicts | `GET /analyses/{analysisId}/conflicts` | Optional query `conflictThreshold` (default `0.6`, plain decimal in `[0, 1]`) | `200`; `conflictingSourcePairs`, `conflictSeverityScores`, `conflictingClaims` | `400` invalid threshold, `404` unknown analysis, `409` fewer than two accepted evidence records |
+| Compute consensus | `POST /analyses/{analysisId}/consensus` | No body | `200`; `consensusResultId`, `consensusClaim`, `consensusConfidenceScore`, `evidenceCount` | `400` invalid analysis ID, `404` unknown analysis, `409` insufficient evidence, finalized analysis, invalid stored evidence or all accepted evidence having confidence `0` |
+| Finalize decision | `POST /analyses/{analysisId}/decision` | JSON: required `requestId`, `consensusResultId`; optional `minimumConfidenceThreshold` in `[0, 1]` | `200`; `decisionId`, `finalDecision`, `confidenceScore`, `analysisStatus`, `supportingEvidenceIds` | `400` invalid input, `404` unknown analysis, `409` already finalized or replay does not match, `422` missing/mismatched consensus or confidence below threshold |
+
+Every endpoint except `POST /clients` requires `Authorization: Bearer <token>`. Authentication
+runs before request validation. Missing, malformed or unknown tokens return `401` with
+`{"error":"Missing or invalid token"}` and `WWW-Authenticate: Bearer`.
+
+The application-specific error body is not uniform: validation errors for client registration,
+Create Analysis and Finalize Decision use `{"error":"..."}`; Submit Evidence and Compute Consensus
+use Spring Boot's default error response; Detect Conflicts returns `application/problem+json` with
+`type`, `title`, `status` and `detail`. Malformed JSON returns `400`; unsupported methods and media
+types return `405` and `415`. With a valid token, an unknown path returns `404`; unexpected server
+errors return `500`.
+
+## Proposal changes and current boundaries
+
+The proposal does not prescribe a conflict-scoring formula or the insufficient-evidence status.
+Detect Conflicts therefore uses a deterministic pairwise rule. For every pair, severity is the
+maximum of claim disagreement and the absolute confidence gap. Disagreement is the average
+confidence when normalized claims differ, and zero when they match. For example, different claims
+with confidence scores `1.0` and `0.1` have disagreement `0.55`, confidence gap `0.9`, and severity
+`0.9`; they are reported at threshold `0.8`. Reports require at least two accepted records (`409`
+otherwise). This provides repeatable, testable output without attempting to interpret the meaning
+of arbitrary prose.
+
+The service defaults to in-memory stores; restarting it clears analyses, evidence, decisions,
+consensus results, and clients. Store interfaces and PostgreSQL JDBC implementations have landed
+under issue #29. Schema migrations (#30), durable idempotency and atomic transitions (#31), and
+real-database integration tests (#32) remain follow-up work, so the default setup still provides
+no durable data. Deployment workflow, Terraform, and runbook scaffolding are available, but a
+working Cloud Run deployment still depends on completing persistence, issue #49, and authorized
+GCP setup. No verified public service URL is available yet.
 
 ## Authentication and client identity
 
 The [reviewer CLI](client/README.md) can register a client and submit evidence from a JSON file.
-
-Every endpoint except `POST /clients` needs `Authorization: Bearer <token>`. A missing, malformed
-or unknown token returns `401` with `{"error":"Missing or invalid token"}` and the header
-`WWW-Authenticate: Bearer`. The token check runs before all other validation.
-
 Register once per running client program:
 
 ```bash
@@ -109,10 +168,11 @@ holds its own token, not an IP address or a person. Two instances on two machine
 `POST /clients` once, save their token, and get different `clientId`s. The service identifies
 every request by its token. Ownership of analyses and per-client `requestId` scoping follow in a
 later change (#35). Registration is open and has no rate limit, tokens do not expire, and clients
-are lost on restart until persistence lands. Design note: `docs/design/0001-client-identity.md`.
+are lost on restart in the default in-memory mode. Design note: `docs/design/0001-client-identity.md`.
 
-The `curl` examples in the rest of this README omit the `Authorization` header for brevity; add it
-to each call. The Postman collections and fixture launchers do not send a token yet and need a
+The end-to-end walkthrough below includes authentication on every protected request. The later
+endpoint-specific `curl` examples omit the `Authorization` header for brevity; add it to each
+protected call. The Postman collections and fixture launchers do not send a token yet and need a
 `{{token}}` variable.
 
 ## Idempotency
@@ -124,11 +184,23 @@ operation: `getOrCreate(requestId, () -> newRecord)` returns the existing record
 ## End-to-end usage walkthrough
 
 Operations must be called in this order for a complete run. Start the service with
-`mvn spring-boot:run`, then execute the steps below in sequence.
+`mvn spring-boot:run`, register a client, then execute the steps below in sequence. Replace
+`<TOKEN>` with the token returned by registration; all following endpoints require it.
+
+**Before you begin — register a client**
+```bash
+curl -s -X POST http://localhost:8080/clients \
+  -H "Content-Type: application/json" \
+  -d '{"name":"demo-client"}'
+# → 201 {"clientId":"cli-1","name":"demo-client","token":"<TOKEN>","createdAt":"..."}
+
+export STRATA_TOKEN="<TOKEN>"
+```
 
 **Step 1 — Create an analysis**
 ```bash
 curl -s -X POST http://localhost:8080/analyses \
+  -H "Authorization: Bearer $STRATA_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"requestId":"demo-1","topic":"Deploy v2.0?","minimumEvidenceCount":2}'
 # → 201 {"analysisId":"<AID>","status":"OPEN",...}
@@ -138,10 +210,12 @@ Save `<AID>` for the following steps.
 **Step 2 — Submit evidence (repeat for each source)**
 ```bash
 curl -s -X POST http://localhost:8080/analyses/<AID>/evidence \
+  -H "Authorization: Bearer $STRATA_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"requestId":"ev-1","sourceId":"agent-a","claim":"APPROVE","confidenceScore":0.9,"evidenceType":"review"}'
 
 curl -s -X POST http://localhost:8080/analyses/<AID>/evidence \
+  -H "Authorization: Bearer $STRATA_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"requestId":"ev-2","sourceId":"agent-b","claim":"APPROVE","confidenceScore":0.7,"evidenceType":"review"}'
 ```
@@ -149,14 +223,16 @@ Both return `200` with `acceptanceStatus: "ACCEPTED"`. Submit at least `minimumE
 
 **Step 3 — Detect conflicts (optional read)**
 ```bash
-curl -s "http://localhost:8080/analyses/<AID>/conflicts?conflictThreshold=0.5"
+curl -s "http://localhost:8080/analyses/<AID>/conflicts?conflictThreshold=0.5" \
+  -H "Authorization: Bearer $STRATA_TOKEN"
 # → 200 {"conflictingSourcePairs":[],...}  (no conflicts — both claim APPROVE)
 ```
 This is read-only and does not change any status.
 
 **Step 4 — Compute consensus**
 ```bash
-curl -s -X POST http://localhost:8080/analyses/<AID>/consensus
+curl -s -X POST http://localhost:8080/analyses/<AID>/consensus \
+  -H "Authorization: Bearer $STRATA_TOKEN"
 # → 200 {"consensusResultId":"<CID>","consensusClaim":"APPROVE","consensusConfidenceScore":0.8,...}
 ```
 
@@ -168,6 +244,7 @@ source confidence of `0.8`.
 **Step 5 — Finalize decision**
 ```bash
 curl -s -X POST http://localhost:8080/analyses/<AID>/decision \
+  -H "Authorization: Bearer $STRATA_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"requestId":"dec-1","consensusResultId":"<CID>","minimumConfidenceThreshold":0.5}'
 # → 200 {"decisionId":"...","analysisStatus":"FINALIZED","finalDecision":"APPROVE",...}
@@ -263,6 +340,7 @@ Errors are returned as `{"error": "<message>"}`:
 | 404 | Analysis does not exist |
 | 409    | Analysis is already `FINALIZED`, or Create Analysis `requestId` reused with a different body |
 | 422 | No consensus for the analysis, `consensusResultId` mismatch, or confidence below the threshold |
+
 Finalize Decision also returns `409` when a `requestId` is reused with a different analysis,
 `consensusResultId` or threshold.
 
@@ -454,11 +532,13 @@ See [Postman instructions](postman/README.md) for fixture startup, running tests
 merge, and the later five-operation workflow. The fixture launcher is under `src/test` and
 is excluded from the production JAR.
 
-Run `mvn verify` for Checkstyle, the Java test suite, and JaCoCo coverage. The suite covers all
-five operations, including service logic, controller HTTP contracts, the store, the idempotency
-helper, and the exception handler. M4 retains the default-threshold scoring path,
-response ordering, read-only store interactions, and HTTP response serialization.
-The controller test mocks the service; Postman separately exercises the live endpoint.
+Run `mvn clean verify` for Checkstyle, the full Java test suite, and JaCoCo coverage. The CI test
+job also runs the client CLI tests with `node --test client/strata.test.mjs`. Java tests cover
+all five operations, service logic, controller HTTP contracts, stores, idempotency, and exception
+handling. M4 tests cover the default-threshold scoring path, response ordering, read-only store
+interactions, and HTTP response serialization. The controller test mocks the service; Postman
+separately exercises the live endpoint. Class and internal integration test coverage is mapped
+below.
 
 ### Class and internal integration tests
 
@@ -512,7 +592,7 @@ curl -s -X POST http://localhost:8080/analyses/ana-done/consensus
 |---|---|
 | 200 | Consensus computed (or existing result returned) |
 | 404 | Analysis does not exist |
-| 409 | Fewer than `minimumEvidenceCount` accepted evidence records, or analysis is already `FINALIZED`, or evidence has invalid data |
+| 409 | Fewer than `minimumEvidenceCount` accepted evidence records, no positive confidence weight (for example all accepted evidence has confidence `0`), analysis is already `FINALIZED`, or evidence has invalid data |
 
 See the [Compute Consensus partitions](docs/partitions/api/compute-consensus.md) and
 [ConsensusService partitions](docs/partitions/units/ConsensusService.md) for the boundary and
@@ -522,23 +602,37 @@ M5 AI assistance notes: [docs/m5-ai-usage.md](docs/m5-ai-usage.md).
 
 ## Third-party libraries and tools
 
-All application and test dependencies are declared in `pom.xml` and fetched automatically
-by Maven from [Maven Central](https://central.sonatype.com/). No third-party source is
-copied into this repository.
+Application and test dependencies are declared in `pom.xml`. Maven downloads them from Maven
+Central; container base images are pulled from Docker Hub. No third-party source code is copied
+into this repository.
 
-| Library | Version | Source | Use |
+| Library or tool | Version used | Source | Purpose |
 |---|---|---|---|
-| Spring Boot | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot) | Web framework, dependency injection, test context |
-| Spring Web MVC | (Spring Boot BOM) | Maven Central | REST controllers |
-| Spring Validation | (Spring Boot BOM) | Maven Central | Bean validation |
-| Jackson Databind | (Spring Boot BOM) | Maven Central | JSON serialization / deserialization |
-| JUnit 5 | (Spring Boot BOM) | Maven Central | Unit and integration test runner |
-| Mockito | (Spring Boot BOM) | Maven Central | Test doubles (mocks) for service-layer tests |
-| Checkstyle | 10.17.0 | [Maven Central](https://central.sonatype.com/artifact/com.puppycrawl.tools/checkstyle) | Style enforcement (Google Java Style) |
-| JaCoCo | 0.8.12 | [Maven Central](https://central.sonatype.com/artifact/org.jacoco/jacoco-maven-plugin) | Branch coverage reporting |
-| Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | CLI runner for Postman API tests (optional) |
+| Spring Boot | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot) | Application framework and dependency-management BOM |
+| Spring Web MVC | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework/spring-webmvc) | REST endpoints |
+| Spring JDBC starter | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-jdbc/3.3.5) | JDBC store support and connection-pool configuration |
+| PostgreSQL JDBC driver | 42.7.4 (managed by Spring Boot 3.3.5) | [Maven Central](https://central.sonatype.com/artifact/org.postgresql/postgresql/42.7.4) | Runtime driver for the PostgreSQL stores |
+| Spring Validation | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-validation) | Request validation support |
+| Jackson | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/com.fasterxml.jackson.core/jackson-databind) | JSON serialization and deserialization |
+| JUnit 5 and Mockito | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-test) | Automated tests and test doubles |
+| Spring Boot Maven plugin | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-maven-plugin) | Executable application JAR |
+| Maven Checkstyle plugin | 3.4.0 | [Maven Central](https://central.sonatype.com/artifact/org.apache.maven.plugins/maven-checkstyle-plugin) | Style check |
+| Checkstyle | 10.17.0 | [Maven Central](https://central.sonatype.com/artifact/com.puppycrawl.tools/checkstyle) | Google Java Style rules |
+| JaCoCo Maven plugin | 0.8.12 | [Maven Central](https://central.sonatype.com/artifact/org.jacoco/jacoco-maven-plugin) | Branch coverage |
+| SpotBugs Maven plugin | 4.8.6.6 | [Maven Central](https://central.sonatype.com/artifact/com.github.spotbugs/spotbugs-maven-plugin) | Static analysis |
+| FindSecBugs plugin | 1.13.0 | [Maven Central](https://central.sonatype.com/artifact/com.h3xstream.findsecbugs/findsecbugs-plugin) | Security rules for SpotBugs |
+| Maven PMD plugin | 3.25.0 | [Maven Central](https://central.sonatype.com/artifact/org.apache.maven.plugins/maven-pmd-plugin) | Static analysis |
+| Maven | 3.9+ | [Apache Maven](https://maven.apache.org/) | Build and test tool |
+| Maven build image | `maven:3.9.9-eclipse-temurin-17` | [Docker Hub](https://hub.docker.com/_/maven) | Builds the application JAR |
+| Java runtime image | `eclipse-temurin:17-jre-jammy` | [Docker Hub](https://hub.docker.com/_/eclipse-temurin) | Runs the container |
+| Docker Engine and CLI | Not pinned by the repository; local smoke test used 28.4.0 | [Docker documentation](https://docs.docker.com/engine/) | Builds and runs the container |
+| Terraform CLI | 1.13.3 in CI | [HashiCorp releases](https://releases.hashicorp.com/terraform/) | Formats and validates infrastructure |
+| Terraform Google provider | 7.1.1 | [Terraform Registry](https://registry.terraform.io/providers/hashicorp/google/7.1.1) | Configures Google Cloud infrastructure |
+| Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | Optional Postman collection runner |
 
-No third-party source code was copied into this repository.
+PostgreSQL JDBC support is included. The application does not currently include Flyway,
+Testcontainers, or Google Cloud Java libraries; add them to this list when introduced by
+persistence or deployment work.
 
 ## AI documentation
 
@@ -574,5 +668,6 @@ Local build and test require Java 17 and Maven 3.9+; cloud deployment has separa
 Terraform configuration, a manual deploy/destroy workflow, and the credential-safe runbook are
 under [`infra/`](infra/) and [`docs/deployment/runbook.md`](docs/deployment/runbook.md). The
 workflow uses GitHub OIDC with Workload Identity Federation, not a stored service-account key.
-Deployment is gated on the Dockerfile and W2 PostgreSQL persistence work landing; no public
-service URL is available yet.
+The Dockerfile and initial PostgreSQL stores have landed. Deployment still depends on the
+remaining W2 schema, durable-idempotency, and database-test work, plus verified GCP configuration;
+no public service URL is available yet.
