@@ -8,5 +8,6 @@ Committed evidence for the grader. Each report states the tool, rule set and wha
 | `static-analysis/after/` | Same tools after fixes, no findings (W1 adds this) |
 | `style/baseline/` | Checkstyle report for the iteration-1 code |
 | `coverage/baseline/` | JaCoCo report for the iteration-1 code |
-| [`coverage/iteration-2-main.md`](coverage/iteration-2-main.md) | Measured branch coverage on iteration-2 `main` |
+| [`coverage/iteration-2-main.md`](coverage/iteration-2-main.md) | Measured branch coverage on iteration-2 `main` (W6) |
+| `coverage/iteration-2/` | JaCoCo CSV/XML and summary after raising the 80% gate (W1) |
 | `release/` | CI, style and coverage reports for the tagged iteration-2 release (W1 adds this) |
