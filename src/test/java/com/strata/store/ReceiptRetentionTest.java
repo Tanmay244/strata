@@ -8,11 +8,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
  * Unit tests for {@link ReceiptRetention}: receipts inside the retention period are kept and
  * older ones are deleted.
+ *
+ * <p>Partitions: docs/partitions/units/IdempotencyReceipts.md.
  *
  * <p>AI-generated (Claude Code); see docs/ai-usage/tushar-mittal.md.
  */
@@ -21,6 +24,7 @@ class ReceiptRetentionTest {
   private static final Duration RETENTION = Duration.ofDays(30);
 
   @Test
+  @DisplayName("IR7 | A receipt inside the retention period is kept")
   void keepsReceiptsInsideTheRetentionPeriod() {
     InMemoryStore store = storeWithReceipt();
 
@@ -31,6 +35,7 @@ class ReceiptRetentionTest {
   }
 
   @Test
+  @DisplayName("IR8 | A receipt past the retention period is deleted")
   void deletesReceiptsOlderThanTheRetentionPeriod() {
     InMemoryStore store = storeWithReceipt();
 
@@ -41,6 +46,7 @@ class ReceiptRetentionTest {
   }
 
   @Test
+  @DisplayName("IR7 | The production job keeps a receipt written just now")
   void productionConstructorUsesTheSystemClock() {
     InMemoryStore store = storeWithReceipt();
 
