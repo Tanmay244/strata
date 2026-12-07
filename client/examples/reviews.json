@@ -1,0 +1,17 @@
+{
+  "topic": "Should we release the feature?",
+  "reviews": [
+    {
+      "sourceId": "reviewer-a",
+      "claim": "APPROVE",
+      "confidenceScore": 0.9,
+      "evidenceType": "software-review"
+    },
+    {
+      "sourceId": "reviewer-b",
+      "claim": "REQUEST_CHANGES",
+      "confidenceScore": 0.7,
+      "evidenceType": "software-review"
+    }
+  ]
+}

@@ -23,6 +23,19 @@ mvn -Dtest=EvidenceServiceTest,EvidenceControllerTest test  # M3 tests only
 java -jar target/strata-0.0.1-SNAPSHOT.jar  # after clean verify
 ```
 
+### Run with Docker
+
+Build and run the service locally. The image is built from source with Java 17 and runs as a
+non-root user; it does not contain credentials or require build secrets.
+
+```bash
+docker build -t strata:local .
+docker run --rm -p 8080:8080 strata:local
+```
+
+The service is available at `http://localhost:8080`. Data is held in memory and is cleared when
+the container stops.
+
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
   (current: **84.8% branch**, 134/158 branches — minimum enforced is 55%)
@@ -69,6 +82,8 @@ M4 (Detect Conflicts), and M5 (Compute Consensus).
 | Finalize Decision | `POST /analyses/{analysisId}/decision` | M2 |
 
 ## Authentication and client identity
+
+The [reviewer CLI](client/README.md) can register a client and submit evidence from a JSON file.
 
 Every endpoint except `POST /clients` needs `Authorization: Bearer <token>`. A missing, malformed
 or unknown token returns `401` with `{"error":"Missing or invalid token"}` and the header
@@ -348,8 +363,9 @@ M3 AI assistance and third-party code notes: [docs/m3-ai-usage.md](docs/m3-ai-us
 ## Detect Conflicts (M4)
 
 `GET /analyses/{analysisId}/conflicts` reads accepted evidence for an existing analysis.
-The optional `conflictThreshold` must be finite and in `[0, 1]`; omission uses `0.6`.
-An explicitly empty value is invalid. No request body or `requestId` is needed.
+The optional `conflictThreshold` must be a plain decimal in `[0, 1]`; omission uses `0.6`.
+Empty values, whitespace, exponents, hexadecimal notation, and type suffixes are invalid.
+No request body or `requestId` is needed.
 At least two **accepted** records are required. OPEN, READY, and FINALIZED analyses can
 all be inspected. Rejected records and evidence belonging to other analyses are excluded.
 
@@ -358,7 +374,8 @@ all be inspected. Rejected records and evidence belonging to other analyses are 
 The proposal leaves the exact algorithm open. This initial, domain-neutral rule treats
 claims within an analysis as alternative categorical recommendations:
 
-1. Sort accepted records by `evidenceId` and compare each unordered pair once.
+1. Sort accepted records by numeric `evidenceId` suffix (`ev-2` before `ev-10`) and compare each
+   unordered pair once.
 2. Skip pairs whose `sourceId` values are equal.
 3. For comparison only, trim claims, collapse whitespace, and lowercase with `Locale.ROOT`.
    Return the original claims in the response.
@@ -395,7 +412,7 @@ they are not collapsed. No matches returns three empty arrays with HTTP 200.
 | Status | Meaning |
 |---|---|
 | `200` | Conflict report, possibly empty |
-| `400` | Invalid threshold: empty, nonnumeric, nonfinite, or outside `[0, 1]` |
+| `400` | Threshold is outside `[0, 1]` or fails the plain decimal format |
 | `404` | Analysis does not exist |
 | `409` | Fewer than two accepted evidence records |
 
@@ -413,6 +430,9 @@ curl "http://127.0.0.1:8081/analyses/m4-conflicts/conflicts?conflictThreshold=0.
 curl "http://127.0.0.1:8081/analyses/m4-conflicts/conflicts?conflictThreshold=2"
 # 400: invalid threshold; no state change
 ```
+
+M4 test cases are mapped in the [service partitions](docs/partitions/units/ConflictService.md)
+and [API partitions](docs/partitions/api/detect-conflicts.md).
 
 ## API tests and Postman workspace
 

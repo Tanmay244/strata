@@ -10,6 +10,7 @@ import com.strata.model.AnalysisStatus;
 import com.strata.model.ConsensusResult;
 import com.strata.model.Evidence;
 import com.strata.store.InMemoryStore;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -33,6 +34,20 @@ class ConsensusServiceTest {
     assertEquals(AnalysisStatus.READY, analysis.getStatus());
     assertEquals(response.getConsensusResultId(),
         store.findConsensusByAnalysis("ana-1").orElseThrow().getConsensusResultId());
+  }
+
+  // AI-assisted regression coverage for L9.
+  @Test
+  @DisplayName("P2 | consensus preserves the claim from the lowest numeric evidence ID")
+  void preservesClaimSpellingFromLowestNumericEvidenceId() {
+    InMemoryStore store = new InMemoryStore();
+    store.saveAnalysis(analysis("ana-1", 2));
+    store.saveEvidence(evidence("ev-10", "ana-1", "approve", 0.4, AcceptanceStatus.ACCEPTED));
+    store.saveEvidence(evidence("ev-2", "ana-1", "APPROVE", 0.7, AcceptanceStatus.ACCEPTED));
+
+    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus("ana-1");
+
+    assertEquals("APPROVE", response.getConsensusClaim());
   }
 
   @Test

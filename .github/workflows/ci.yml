@@ -64,6 +64,10 @@ jobs:
         run: mvn -B -ntp verify
       - name: Check that the HTTP API test report was produced
         run: test -s target/surefire-reports/TEST-com.strata.api.ApiBoundaryTest.xml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test client/strata.test.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -72,3 +76,10 @@ jobs:
             target/surefire-reports
             target/failsafe-reports
             target/site/jacoco
+
+  container-build:
+    name: Container image build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag "strata:${GITHUB_SHA}" .
