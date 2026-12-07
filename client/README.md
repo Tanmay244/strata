@@ -48,7 +48,7 @@ restart clears its in-memory registrations, register again with a fresh profile 
 
 ## Test the CLI
 
-Run `node --test client/strata.test.mjs` from the repository root. The tests use a local HTTP
-server to check registration, bearer tokens, submitted evidence, request IDs on retry, and the
-review-panel call order. They also verify that a failed consensus call stops the run before
-finalization.
+Run `node --test client/strata.test.mjs` from the repository root. GitHub CI runs the same command
+in the existing test job. The tests cover CLI input validation and make real HTTP requests to a
+loopback test double. See the [input partitions](../docs/partitions/units/ReviewerCli.md) for the
+test mapping and the [end-to-end checklist](E2E.md) for a live service run.

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,7 +25,7 @@ async function serve(t, handler) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-test('registers and submits reviewer evidence with a reusable identity', async (t) => {
+test('P1, P2, P3 | registers and submits reviewer evidence with a reusable identity', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'strata-cli-test-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const profile = join(directory, 'profile.json');
@@ -84,7 +84,7 @@ test('registers and submits reviewer evidence with a reusable identity', async (
   assert.ok(requests.slice(4).every(({ auth }) => auth === 'Bearer override-token'));
 });
 
-test('runs the review panel in order and stops when consensus fails', async (t) => {
+test('P4, P5 | runs the review panel in order and stops when consensus fails', async (t) => {
   const requests = [];
   const responses = new Map([
     ['POST /analyses', { analysisId: 'ana-1' }],
@@ -114,7 +114,7 @@ test('runs the review panel in order and stops when consensus fails', async (t) 
     response.writeHead(result ? status : 404, { 'Content-Type': 'application/json' })
       .end(JSON.stringify(result ?? {}));
   });
-  const run = () => exec(process.execPath, [cli, 'run', example, '--request-id', 'panel-1'], {
+  const run = (input = example) => exec(process.execPath, [cli, 'run', input, '--request-id', 'panel-1'], {
     env: { ...process.env, STRATA_BASE_URL: url, STRATA_TOKEN: 'panel-token' },
   });
 
@@ -135,4 +135,155 @@ test('runs the review panel in order and stops when consensus fails', async (t) 
   await assert.rejects(run(), /POST \/analyses\/ana-1\/consensus returned HTTP 409/);
   assert.deepEqual(requests.slice(expectedOrder.length).map(({ route }) => route),
     expectedOrder.slice(0, -1));
+
+  const directory = await mkdtemp(join(tmpdir(), 'strata-cli-panel-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const threeReviews = join(directory, 'three.json');
+  const panel = JSON.parse(await readFile(example, 'utf8'));
+  panel.reviews.push({ ...panel.reviews[0], sourceId: 'reviewer-c' });
+  await writeFile(threeReviews, JSON.stringify(panel));
+  consensusStatus = 200;
+  const priorRequests = requests.length;
+  await run(threeReviews);
+  assert.deepEqual(requests.slice(priorRequests).map(({ route }) => route), [
+    ...expectedOrder.slice(0, 3), 'POST /analyses/ana-1/evidence', ...expectedOrder.slice(3),
+  ]);
+});
+
+const unreachableBaseUrl = 'http://127.0.0.1:1';
+
+function runCli(args, overrides = {}) {
+  return exec(process.execPath, [cli, ...args], {
+    env: { ...process.env, STRATA_BASE_URL: unreachableBaseUrl, STRATA_TOKEN: 'test-token',
+      ...overrides },
+  });
+}
+
+test('P6, P16 | shows help and rejects invalid arguments and blank registration names', async () => {
+  assert.match((await runCli(['--help'])).stdout, /Usage:/);
+  for (const args of [['unknown', 'review.json'], ['submit'], ['submit', example, 'extra'],
+    ['submit', example, '--unknown'], ['register', 'demo', '--request-id', 'id']]) {
+    await assert.rejects(runCli(args), /Usage:|Unknown option/);
+  }
+  for (const name of ['', '   ']) {
+    await assert.rejects(runCli(['register', name]), /A client name is required/);
+  }
+});
+
+test('P7 | rejects malformed base URLs and unsupported URL components', async () => {
+  await assert.rejects(runCli(['submit', example, '--base-url', 'not-a-url']), /Invalid URL/);
+  for (const url of ['ftp://example.test', 'https://user:pass@example.test',
+    'https://example.test?query=1', 'https://example.test#fragment']) {
+    await assert.rejects(runCli(['submit', example, '--base-url', url]), /Use an HTTP or HTTPS base URL/);
+  }
+});
+
+test('P8 | rejects missing, unreadable, or mismatched registration profiles', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'strata-cli-profile-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const profile = join(directory, 'profile.json');
+  const submit = () => runCli(['submit', example, '--profile', profile], { STRATA_TOKEN: '' });
+  await assert.rejects(submit(), /Register first or set STRATA_TOKEN/);
+  await writeFile(profile, '{');
+  await assert.rejects(submit(), /Invalid JSON in/);
+  for (const contents of [null, { baseUrl: unreachableBaseUrl, token: ' ' },
+    { baseUrl: 'https://other.example', token: 'other-token' }]) {
+    await writeFile(profile, JSON.stringify(contents));
+    await assert.rejects(submit(), /Use a registration profile for this base URL/);
+  }
+});
+
+test('P9 | reports an unauthorized response before submitting evidence', async (t) => {
+  const requests = [];
+  const url = await serve(t, (request, response) => {
+    requests.push([request.method, request.url, request.headers.authorization]);
+    response.writeHead(401).end();
+  });
+  await assert.rejects(runCli(['submit', example], { STRATA_BASE_URL: url,
+    STRATA_TOKEN: 'unknown-token' }), /POST \/analyses returned HTTP 401. Check the bearer token/);
+  assert.deepEqual(requests, [['POST', '/analyses', 'Bearer unknown-token']]);
+});
+
+test('P10, P11, P12 | rejects unusable review input before making HTTP requests', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'strata-cli-input-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const fixturePath = join(directory, 'reviews.json');
+  const submit = () => runCli(['submit', fixturePath]);
+  await assert.rejects(submit(), /ENOENT/);
+  await writeFile(fixturePath, '{');
+  await assert.rejects(submit(), /Invalid JSON in/);
+
+  const input = JSON.parse(await readFile(example, 'utf8'));
+  for (const body of [null, { ...input, topic: undefined }, { ...input, topic: ' ' },
+    { ...input, reviews: undefined }, { ...input, reviews: {} }, { ...input, reviews: [] }]) {
+    await writeFile(fixturePath, JSON.stringify(body));
+    await assert.rejects(submit(), /a topic and a nonempty reviews array/);
+  }
+  await writeFile(fixturePath, JSON.stringify({ ...input, reviews: input.reviews.slice(0, 1) }));
+  await assert.rejects(runCli(['run', fixturePath]), /requires at least two reviews/);
+
+  const [review] = input.reviews;
+  const invalidReviews = [null, { ...review, confidenceScore: undefined },
+    { ...review, confidenceScore: '0.5' }, { ...review, confidenceScore: -0.01 },
+    { ...review, confidenceScore: 1.01 }, { ...review, metadata: [] }];
+  for (const field of ['sourceId', 'claim', 'evidenceType']) {
+    invalidReviews.push({ ...review, [field]: undefined }, { ...review, [field]: ' ' });
+  }
+  for (const item of invalidReviews) {
+    await writeFile(fixturePath, JSON.stringify({ ...input, reviews: [item] }));
+    await assert.rejects(submit(), /Review 1 needs a sourceId/);
+  }
+  const overflow = { ...input, reviews: [{ ...review, confidenceScore: 'overflow' }] };
+  await writeFile(fixturePath, JSON.stringify(overflow).replace('"overflow"', '1e309'));
+  await assert.rejects(submit(), /Review 1 needs a sourceId/);
+});
+
+test('P13 | rejects request IDs outside the CLI bounds', async () => {
+  for (const id of ['', ' ', ' leading', 'trailing ', 'a'.repeat(101)]) {
+    await assert.rejects(runCli(['submit', example, '--request-id', id]),
+      /Use a request ID of 1–100 characters without surrounding whitespace/);
+  }
+});
+
+test('P14, P15 | submits one review at confidence and request ID boundaries', async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), 'strata-cli-boundaries-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const fixturePath = join(directory, 'review.json');
+  const bodies = [];
+  const url = await serve(t, async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) {
+      chunks.push(chunk);
+    }
+    bodies.push(JSON.parse(Buffer.concat(chunks).toString()));
+    const result = request.url === '/analyses' ? { analysisId: 'ana-1' }
+      : { evidenceId: 'ev-1', acceptanceStatus: 'ACCEPTED' };
+    response.setHeader('Content-Type', 'application/json');
+    response.end(JSON.stringify(result));
+  });
+  const input = JSON.parse(await readFile(example, 'utf8'));
+  const [review] = input.reviews;
+
+  for (const [requestId, confidenceScore, metadata] of [
+    ['a', 0, undefined], ['a'.repeat(99), 0.01, null],
+    ['a'.repeat(100), 1, { round: 2 }], [undefined, 0.99, undefined],
+  ]) {
+    const entry = { ...review, confidenceScore, metadata };
+    await writeFile(fixturePath, JSON.stringify({ ...input, reviews: [entry] }));
+    const args = ['submit', fixturePath];
+    if (requestId !== undefined) {
+      args.push('--request-id', requestId);
+    }
+    const { stdout } = await runCli(args, { STRATA_BASE_URL: url });
+    const [analysis, evidence] = bodies.slice(-2);
+    if (requestId === undefined) {
+      assert.match(analysis.requestId, /^[0-9a-f-]{36}$/);
+    } else {
+      assert.equal(analysis.requestId, requestId);
+    }
+    assert.equal(analysis.minimumEvidenceCount, 1);
+    assert.deepEqual(evidence, JSON.parse(JSON.stringify({ ...entry,
+      requestId: `${analysis.requestId}-review-1` })));
+    assert.match(stdout, /reviewer-a: ACCEPTED/);
+  }
 });
