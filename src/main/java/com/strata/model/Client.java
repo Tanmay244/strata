@@ -3,9 +3,12 @@ package com.strata.model;
 import java.time.Instant;
 
 /**
- * A registered client program. Only the SHA-256 hash of its token is stored.
+ * A registered client program that may call the Strata API.
  *
- * <p>AI-generated (Claude Code); see docs/design/0001-client-identity.md.
+ * <p>The service never stores the raw bearer token—only its SHA-256 hash—so a dump of this record
+ * cannot be used to authenticate. See {@code docs/design/0001-client-identity.md}.
+ *
+ * <p>AI-assisted; see docs/design/0001-client-identity.md.
  *
  * @param clientId unique id assigned by the service, such as {@code cli-1}
  * @param name label chosen by the client at registration
