@@ -4,7 +4,8 @@ Code under test: `AnalysisController`, `AnalysisService.createAnalysis`.
 Status codes come from `GlobalExceptionHandler` (400 invalid, 404 not found, 409 conflict,
 422 cannot process) and from `AnalysisController` (201 created, 200 replay).
 
-Unit tests below are in `AnalysisServiceTest`. "no test yet" marks a partition that has no test
+Unit tests below are in `AnalysisServiceTest`; request-binding tests (malformed JSON, wrong types)
+are in `AnalysisControllerTest`. "no test yet" marks a partition that has no test
 today; those are the to-do list for the follow-up test PR (#41, part B).
 
 Rows marked **after #62** describe the fix for finding L2. The behavior and its tests are in
@@ -18,8 +19,8 @@ author. See `docs/ai-usage/`.
 | Input | Id | Partition | Valid? | Representative / boundary values | Expected | Test(s) |
 | --- | --- | --- | --- | --- | --- | --- |
 | body | B1 | present, well-formed JSON object | valid | `{"requestId":"r","topic":"t"}` | 201 | `createsOpenAnalysis` |
-| body | B2 | missing (null) | invalid | no body | 400 | `rejectsNullBody` (service only) |
-| body | B3 | malformed JSON or not an object | invalid | `not-json`, `"text"` | 400 | no test yet (controller level) |
+| body | B2 | missing (null) | invalid | no body | 400 | `rejectsNullBody` (service), `AnalysisControllerTest.missingBodyReturns400` |
+| body | B3 | malformed JSON or not an object | invalid | `{`, `not-json`, `[]`, `"text"` | 400 | `AnalysisControllerTest.malformedBodyReturns400` |
 
 ## requestId (client-made idempotency key)
 
@@ -64,12 +65,16 @@ evidence). Fixed in L1 (PR #61, merged).
 | minimumEvidenceCount | M3 | at minimum | valid | 1 | 201 | `acceptsMinimumEvidenceCountAtLowerBoundary` |
 | minimumEvidenceCount | M4 | above minimum | valid | 2 | 201 | `acceptsMinimumEvidenceCountAboveLowerBoundary` |
 | minimumEvidenceCount | M5 | omitted | valid | null, default 1 | 201, count is 1 | `defaultsMinimumEvidenceCountToOne` |
-| minimumEvidenceCount | M6 | not an integer | invalid | `"two"`, `1.5` | 400 | no test yet (controller level) |
-| minimumEvidenceCount | M7 | very large | valid? | 2,147,483,647 | accepted today; an analysis can then never reach consensus | no test yet; needs a team decision (see below) |
+| minimumEvidenceCount | M6 | not a number | invalid | `"two"`, `true`, `[]` | 400 | `AnalysisControllerTest.nonNumericMinimumEvidenceCountReturns400` |
+| minimumEvidenceCount | M7 | decimal number | unspecified | 1.5 | **201, stored as 1** (the default JSON settings cut the decimal part). It is not rejected | `AnalysisControllerTest.decimalMinimumEvidenceCountIsTruncatedToday` (records today's behavior, not a requirement); needs a team decision (see below) |
+| minimumEvidenceCount | M8 | very large | valid? | 2,147,483,647 | accepted today; an analysis can then never reach consensus | no test yet; needs a team decision (see below) |
 
 ## Open questions for the team
 
 1. **T4:** should `topic` have a maximum length? `POST /clients` limits `name` to 100 characters.
-2. **M7:** should `minimumEvidenceCount` have an upper limit? Today `Integer.MAX_VALUE` is accepted.
+2. **M8:** should `minimumEvidenceCount` have an upper limit? Today `Integer.MAX_VALUE` is accepted.
+3. **M7:** should a decimal like 1.5 be rejected with 400? Today it is silently cut to 1. Rejecting it
+   would mean turning off `ACCEPT_FLOAT_AS_INT` in Jackson, which changes every endpoint, so it
+   needs a decision before anyone changes it. (Found in review of PR #65, not by reading the code.)
 
-Neither is a bug found by reading the code alone; both are cases the spec does not decide.
+These are cases the spec does not decide; none is a confirmed bug.
