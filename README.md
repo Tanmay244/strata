@@ -36,6 +36,37 @@ docker run --rm -p 8080:8080 strata:local
 The service is available at `http://localhost:8080`. With the default configuration, data is held
 in memory and is cleared when the container stops.
 
+### Run with Postgres
+
+By default the service keeps everything in memory. The `postgres` profile stores clients,
+analyses, evidence, consensus results and decisions in Postgres instead. Flyway creates the
+tables on startup from `src/main/resources/db/migration/`.
+
+Idempotency receipts are not persisted yet, in either profile. They live in per-process memory
+and reset when the service restarts, so retrying a `requestId` after a restart creates a new
+record. The `idempotency_receipts` table exists but stays empty until issue #31 lands.
+
+```bash
+docker compose up --build        # Postgres 16 + the service on http://localhost:8080
+```
+
+To use your own database, set the connection and activate the profile:
+
+```bash
+export SPRING_PROFILES_ACTIVE=postgres
+export STRATA_DB_URL=jdbc:postgresql://localhost:5432/strata   # default
+export STRATA_DB_USER=strata                                   # default
+export STRATA_DB_PASSWORD=...                                  # required, no default
+mvn spring-boot:run
+```
+
+| Setting | Where | Default |
+|---|---|---|
+| `strata.store` | `application.properties`, set to `postgres` by the profile | `memory` |
+| `STRATA_DB_URL` | environment | `jdbc:postgresql://localhost:5432/strata` |
+| `STRATA_DB_USER` | environment | `strata` |
+| `STRATA_DB_PASSWORD` | environment | none, required |
+
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
   (current: **89.75% branch**, 219/244 branches — minimum enforced is 80%)
@@ -85,16 +116,17 @@ Configuration locations:
 
 - `src/main/resources/application.properties`: application configuration (default port: 8080).
   Override the port with `SERVER_PORT=8081 mvn spring-boot:run`.
+- `src/main/resources/application-postgres.properties`: the `postgres` profile (database
+  connection from the environment).
+- `src/main/resources/db/migration/`: Flyway migrations for the Postgres schema.
+- `docker-compose.yml`: local Postgres plus the service on the `postgres` profile.
 - `pom.xml`: dependencies, Java version, test runner, and Checkstyle plugin configuration.
 - `google_checks.xml`: bundled in the Checkstyle dependency; there is no local ruleset file.
 - `postman/m3-submit-evidence.postman_collection.json`: M3 API tests and local URL/analysis variables.
 
-By default, the service stores data, client registrations, and idempotency receipts in memory;
-restarting clears them. PostgreSQL JDBC stores and a `postgres` profile are present, but schema
-migrations, durable idempotency, and real-database integration tests remain follow-up work.
-The profile reads `STRATA_DB_URL`, `STRATA_DB_USER`, and `STRATA_DB_PASSWORD` from the environment;
-see `src/main/resources/application-postgres.properties`. The examples below use the default
-in-memory configuration and require no database.
+With the default profile the service stores data and idempotency receipts in memory; restarting
+clears both. With the `postgres` profile, data survives restarts but idempotency receipts still
+do not (see "Run with Postgres").
 
 ## Endpoints
 
@@ -135,9 +167,9 @@ of arbitrary prose.
 
 The service defaults to in-memory stores; restarting it clears analyses, evidence, decisions,
 consensus results, and clients. Store interfaces and PostgreSQL JDBC implementations have landed
-under issue #29. Schema migrations (#30), durable idempotency and atomic transitions (#31), and
-real-database integration tests (#32) remain follow-up work, so the default setup still provides
-no durable data. Deployment workflow, Terraform, and runbook scaffolding are available, but a
+under issue #29, and Flyway schema migrations under #30. Durable idempotency and atomic
+transitions (#31) and real-database integration tests (#32) remain follow-up work, and the default
+setup still provides no durable data. Deployment workflow, Terraform, and runbook scaffolding are available, but a
 working Cloud Run deployment still depends on completing persistence, issue #49, and authorized
 GCP setup. No verified public service URL is available yet.
 
@@ -179,7 +211,8 @@ protected call. The Postman collections and fixture launchers do not send a toke
 
 Operations that create records take a `requestId`. Use one `IdempotencyHelper<T>` per
 operation: `getOrCreate(requestId, () -> newRecord)` returns the existing record when the same
-`requestId` is sent again.
+`requestId` is sent again. Receipts are held in memory in both profiles, so a retry after a
+restart is treated as a new request until issue #31 lands.
 
 ## End-to-end usage walkthrough
 
@@ -612,6 +645,7 @@ into this repository.
 | Spring Web MVC | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework/spring-webmvc) | REST endpoints |
 | Spring JDBC starter | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-jdbc/3.3.5) | JDBC store support and connection-pool configuration |
 | PostgreSQL JDBC driver | 42.7.4 (managed by Spring Boot 3.3.5) | [Maven Central](https://central.sonatype.com/artifact/org.postgresql/postgresql/42.7.4) | Runtime driver for the PostgreSQL stores |
+| Flyway | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.flywaydb/flyway-core) | Schema migrations for the Postgres profile |
 | Spring Validation | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-validation) | Request validation support |
 | Jackson | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/com.fasterxml.jackson.core/jackson-databind) | JSON serialization and deserialization |
 | JUnit 5 and Mockito | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-test) | Automated tests and test doubles |
@@ -625,14 +659,14 @@ into this repository.
 | Maven | 3.9+ | [Apache Maven](https://maven.apache.org/) | Build and test tool |
 | Maven build image | `maven:3.9.9-eclipse-temurin-17` | [Docker Hub](https://hub.docker.com/_/maven) | Builds the application JAR |
 | Java runtime image | `eclipse-temurin:17-jre-jammy` | [Docker Hub](https://hub.docker.com/_/eclipse-temurin) | Runs the container |
+| PostgreSQL image | `postgres:16-alpine` | [Docker Hub](https://hub.docker.com/_/postgres) | Database for `docker compose` |
 | Docker Engine and CLI | Not pinned by the repository; local smoke test used 28.4.0 | [Docker documentation](https://docs.docker.com/engine/) | Builds and runs the container |
 | Terraform CLI | 1.13.3 in CI | [HashiCorp releases](https://releases.hashicorp.com/terraform/) | Formats and validates infrastructure |
 | Terraform Google provider | 7.1.1 | [Terraform Registry](https://registry.terraform.io/providers/hashicorp/google/7.1.1) | Configures Google Cloud infrastructure |
 | Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | Optional Postman collection runner |
 
-PostgreSQL JDBC support is included. The application does not currently include Flyway,
-Testcontainers, or Google Cloud Java libraries; add them to this list when introduced by
-persistence or deployment work.
+The application does not currently include Testcontainers or Google Cloud Java libraries; add
+them to this list when introduced by persistence or deployment work.
 
 ## AI documentation
 
