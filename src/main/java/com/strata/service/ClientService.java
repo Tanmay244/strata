@@ -1,6 +1,7 @@
 package com.strata.service;
 
 import com.strata.common.InvalidRequestException;
+import com.strata.common.Timestamps;
 import com.strata.dto.RegisterClientRequest;
 import com.strata.dto.RegisterClientResponse;
 import com.strata.model.Client;
@@ -9,7 +10,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Optional;
@@ -60,7 +60,7 @@ public class ClientService {
 
     String token = newToken();
     Client client =
-        store.save(new Client(store.newClientId(), name, hash(token), Instant.now()));
+        store.save(new Client(store.newClientId(), name, hash(token), Timestamps.now()));
     return new RegisterClientResponse(
         client.clientId(), client.name(), token, client.createdAt());
   }

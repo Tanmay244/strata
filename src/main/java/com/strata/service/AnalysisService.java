@@ -3,12 +3,12 @@ package com.strata.service;
 import com.strata.common.ConflictException;
 import com.strata.common.IdempotencyHelper;
 import com.strata.common.InvalidRequestException;
+import com.strata.common.Timestamps;
 import com.strata.dto.CreateAnalysisRequest;
 import com.strata.dto.CreateAnalysisResponse;
 import com.strata.model.Analysis;
 import com.strata.model.AnalysisStatus;
-import com.strata.store.InMemoryStore;
-import java.time.Instant;
+import com.strata.store.StrataStore;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
@@ -26,10 +26,10 @@ public class AnalysisService {
   /** Smallest allowed minimumEvidenceCount: consensus needs at least one piece of evidence. */
   static final int MINIMUM_ALLOWED_EVIDENCE_COUNT = 1;
 
-  private final InMemoryStore store;
+  private final StrataStore store;
   private final IdempotencyHelper<Analysis> idempotency = new IdempotencyHelper<>();
 
-  public AnalysisService(InMemoryStore store) {
+  public AnalysisService(StrataStore store) {
     this.store = store;
   }
 
@@ -67,7 +67,7 @@ public class AnalysisService {
               fresh.setDescription(request.getDescription());
               fresh.setMinimumEvidenceCount(minimumEvidenceCount);
               fresh.setStatus(AnalysisStatus.OPEN);
-              fresh.setCreatedAt(Instant.now());
+              fresh.setCreatedAt(Timestamps.now());
               return store.saveAnalysis(fresh);
             });
 

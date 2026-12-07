@@ -1,0 +1,249 @@
+package com.strata.store;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.strata.common.Timestamps;
+import com.strata.model.AcceptanceStatus;
+import com.strata.model.Analysis;
+import com.strata.model.AnalysisStatus;
+import com.strata.model.ConsensusResult;
+import com.strata.model.Evidence;
+import com.strata.model.FinalDecision;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Behavior every {@link StrataStore} must share. Each implementation gets a subclass that supplies
+ * an empty store, so the in-memory double and the Postgres store are held to the same contract.
+ *
+ * <p>AI-generated (Claude Code); see docs/ai-usage/tushar-mittal.md.
+ */
+abstract class StrataStoreContract {
+
+  protected StrataStore store;
+
+  /** Returns a store with no records in it. */
+  protected abstract StrataStore emptyStore();
+
+  @BeforeEach
+  void createStore() {
+    store = emptyStore();
+  }
+
+  @Test
+  void newIdsAreUniqueAndCarryTheirPrefix() {
+    String first = store.newId("ana");
+    String second = store.newId("ev");
+
+    assertTrue(first.startsWith("ana-"));
+    assertTrue(second.startsWith("ev-"));
+    assertNotEquals(first.substring(4), second.substring(3));
+  }
+
+  @Test
+  void savedAnalysisRoundTripsEveryField() {
+    Analysis saved = store.saveAnalysis(analysis(store.newId("ana")));
+
+    Analysis found = store.findAnalysis(saved.getAnalysisId()).orElseThrow();
+
+    assertEquals(saved.getAnalysisId(), found.getAnalysisId());
+    assertEquals("req-1", found.getRequestId());
+    assertEquals("Deploy v2.0?", found.getTopic());
+    assertEquals("release decision", found.getDescription());
+    assertEquals(2, found.getMinimumEvidenceCount());
+    assertEquals(AnalysisStatus.OPEN, found.getStatus());
+    assertEquals(saved.getCreatedAt(), found.getCreatedAt());
+  }
+
+  @Test
+  void savingAnAnalysisAgainReplacesIt() {
+    Analysis analysis = store.saveAnalysis(analysis(store.newId("ana")));
+
+    analysis.setStatus(AnalysisStatus.READY);
+    store.saveAnalysis(analysis);
+
+    assertEquals(
+        AnalysisStatus.READY,
+        store.findAnalysis(analysis.getAnalysisId()).orElseThrow().getStatus());
+  }
+
+  @Test
+  void analysisWithoutDescriptionKeepsNull() {
+    Analysis analysis = analysis(store.newId("ana"));
+    analysis.setDescription(null);
+    store.saveAnalysis(analysis);
+
+    assertNull(store.findAnalysis(analysis.getAnalysisId()).orElseThrow().getDescription());
+  }
+
+  @Test
+  void unknownAnalysisIsEmpty() {
+    assertTrue(store.findAnalysis("ana-404").isEmpty());
+  }
+
+  @Test
+  void savedEvidenceRoundTripsEveryField() {
+    String analysisId = savedAnalysisId();
+    Evidence saved = store.saveEvidence(evidence(store.newId("ev"), analysisId));
+
+    Evidence found = store.findEvidenceByAnalysis(analysisId).get(0);
+
+    assertEquals(saved.getEvidenceId(), found.getEvidenceId());
+    assertEquals(analysisId, found.getAnalysisId());
+    assertEquals("ev-req-1", found.getRequestId());
+    assertEquals("agent-a", found.getSourceId());
+    assertEquals("APPROVE", found.getClaim());
+    assertEquals("review", found.getEvidenceType());
+    assertEquals(0.9, found.getConfidenceScore());
+    assertEquals(0.9, found.getNormalizedConfidenceScore());
+    assertEquals(Map.of("checks", List.of("security", "tests"), "build", 42),
+        found.getMetadata());
+    assertEquals(saved.getSubmittedAt(), found.getSubmittedAt());
+    assertEquals(AcceptanceStatus.ACCEPTED, found.getAcceptanceStatus());
+  }
+
+  @Test
+  void evidenceIsGroupedByAnalysis() {
+    String first = savedAnalysisId();
+    String second = savedAnalysisId();
+    store.saveEvidence(evidence(store.newId("ev"), first));
+    store.saveEvidence(evidence(store.newId("ev"), first));
+    store.saveEvidence(evidence(store.newId("ev"), second));
+
+    assertEquals(2, store.findEvidenceByAnalysis(first).size());
+    assertEquals(1, store.findEvidenceByAnalysis(second).size());
+    assertTrue(store.findEvidenceByAnalysis("ana-404").isEmpty());
+  }
+
+  @Test
+  void savingEvidenceAgainReplacesIt() {
+    String analysisId = savedAnalysisId();
+    Evidence item = store.saveEvidence(evidence(store.newId("ev"), analysisId));
+
+    item.setAcceptanceStatus(AcceptanceStatus.REJECTED);
+    store.saveEvidence(item);
+
+    List<Evidence> found = store.findEvidenceByAnalysis(analysisId);
+    assertEquals(1, found.size());
+    assertEquals(AcceptanceStatus.REJECTED, found.get(0).getAcceptanceStatus());
+  }
+
+  @Test
+  void consensusRoundTripsAndIsReplacedPerAnalysis() {
+    String analysisId = savedAnalysisId();
+    ConsensusResult first = store.saveConsensus(consensus(store.newId("con"), analysisId, 0.6));
+    ConsensusResult second = store.saveConsensus(consensus(store.newId("con"), analysisId, 0.8));
+
+    ConsensusResult found = store.findConsensusByAnalysis(analysisId).orElseThrow();
+
+    assertNotEquals(first.getConsensusResultId(), found.getConsensusResultId());
+    assertEquals(second.getConsensusResultId(), found.getConsensusResultId());
+    assertEquals("APPROVE", found.getConsensusClaim());
+    assertEquals(0.8, found.getConsensusConfidenceScore());
+    assertEquals(3, found.getEvidenceCount());
+    assertEquals(second.getCreatedAt(), found.getCreatedAt());
+  }
+
+  @Test
+  void unknownConsensusIsEmpty() {
+    assertTrue(store.findConsensusByAnalysis(savedAnalysisId()).isEmpty());
+  }
+
+  @Test
+  void decisionRoundTripsEveryField() {
+    String analysisId = savedAnalysisId();
+    String consensusId = store.saveConsensus(
+        consensus(store.newId("con"), analysisId, 0.8)).getConsensusResultId();
+    FinalDecision saved = store.saveDecision(decision(analysisId, consensusId, 0.5));
+
+    FinalDecision found = store.findDecisionByAnalysis(analysisId).orElseThrow();
+
+    assertEquals(saved.getDecisionId(), found.getDecisionId());
+    assertEquals("dec-req-1", found.getRequestId());
+    assertEquals(analysisId, found.getAnalysisId());
+    assertEquals(consensusId, found.getConsensusResultId());
+    assertEquals("APPROVE", found.getFinalDecision());
+    assertEquals(0.5, found.getMinimumConfidenceThreshold());
+    assertEquals(0.8, found.getConfidenceScore());
+    assertEquals(List.of("ev-2", "ev-3"), found.getSupportingEvidenceIds());
+    assertEquals(saved.getFinalizedAt(), found.getFinalizedAt());
+  }
+
+  @Test
+  void decisionWithoutThresholdKeepsNull() {
+    String analysisId = savedAnalysisId();
+    String consensusId = store.saveConsensus(
+        consensus(store.newId("con"), analysisId, 0.8)).getConsensusResultId();
+    store.saveDecision(decision(analysisId, consensusId, null));
+
+    assertNull(
+        store.findDecisionByAnalysis(analysisId).orElseThrow().getMinimumConfidenceThreshold());
+  }
+
+  @Test
+  void unknownDecisionIsEmpty() {
+    assertTrue(store.findDecisionByAnalysis(savedAnalysisId()).isEmpty());
+  }
+
+  private String savedAnalysisId() {
+    return store.saveAnalysis(analysis(store.newId("ana"))).getAnalysisId();
+  }
+
+  private static Analysis analysis(String id) {
+    Analysis analysis = new Analysis();
+    analysis.setAnalysisId(id);
+    analysis.setRequestId("req-1");
+    analysis.setTopic("Deploy v2.0?");
+    analysis.setDescription("release decision");
+    analysis.setMinimumEvidenceCount(2);
+    analysis.setStatus(AnalysisStatus.OPEN);
+    analysis.setCreatedAt(Timestamps.now());
+    return analysis;
+  }
+
+  private static Evidence evidence(String id, String analysisId) {
+    Evidence item = new Evidence();
+    item.setEvidenceId(id);
+    item.setAnalysisId(analysisId);
+    item.setRequestId("ev-req-1");
+    item.setSourceId("agent-a");
+    item.setClaim("APPROVE");
+    item.setEvidenceType("review");
+    item.setConfidenceScore(0.9);
+    item.setNormalizedConfidenceScore(0.9);
+    item.setMetadata(Map.of("checks", List.of("security", "tests"), "build", 42));
+    item.setSubmittedAt(Timestamps.now());
+    item.setAcceptanceStatus(AcceptanceStatus.ACCEPTED);
+    return item;
+  }
+
+  private static ConsensusResult consensus(String id, String analysisId, double confidence) {
+    ConsensusResult result = new ConsensusResult();
+    result.setConsensusResultId(id);
+    result.setAnalysisId(analysisId);
+    result.setConsensusClaim("APPROVE");
+    result.setConsensusConfidenceScore(confidence);
+    result.setEvidenceCount(3);
+    result.setCreatedAt(Timestamps.now());
+    return result;
+  }
+
+  private FinalDecision decision(String analysisId, String consensusId, Double threshold) {
+    FinalDecision decision = new FinalDecision();
+    decision.setDecisionId(store.newId("dec"));
+    decision.setRequestId("dec-req-1");
+    decision.setAnalysisId(analysisId);
+    decision.setConsensusResultId(consensusId);
+    decision.setFinalDecision("APPROVE");
+    decision.setMinimumConfidenceThreshold(threshold);
+    decision.setConfidenceScore(0.8);
+    decision.setSupportingEvidenceIds(List.of("ev-2", "ev-3"));
+    decision.setFinalizedAt(Timestamps.now());
+    return decision;
+  }
+}

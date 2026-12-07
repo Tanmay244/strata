@@ -3,7 +3,7 @@ package com.strata.service;
 import com.strata.dto.DetectConflictsResponse;
 import com.strata.model.AcceptanceStatus;
 import com.strata.model.Evidence;
-import com.strata.store.InMemoryStore;
+import com.strata.store.StrataStore;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,9 +26,9 @@ public class ConflictService {
   private static final double DEFAULT_THRESHOLD = 0.6;
   private static final int MIN_ACCEPTED_EVIDENCE = 2;
 
-  private final InMemoryStore store;
+  private final StrataStore store;
 
-  public ConflictService(InMemoryStore store) {
+  public ConflictService(StrataStore store) {
     this.store = store;
   }
 
