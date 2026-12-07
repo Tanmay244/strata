@@ -1,4 +1,5 @@
-// AI-assisted implementation. See docs/ai-usage/owin-gong-client-cli.md.
+// AI-assisted: client registration, evidence submission, and review-panel workflow (#42, #43).
+// Usage record: docs/ai-usage/owin-gong-client-cli.md.
 import { randomUUID } from 'node:crypto';
 import { open, readFile, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';

@@ -1,4 +1,5 @@
-// AI-assisted integration test. See docs/ai-usage/owin-gong-client-cli.md.
+// AI-assisted: HTTP integration tests for client registration, evidence submission, and the panel.
+// Usage record: docs/ai-usage/owin-gong-client-cli.md.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';

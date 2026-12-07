@@ -5,6 +5,7 @@
 | 2026-12-06 | OpenAI Codex | #42 | 2,096,674 | 2,070,784 | 7,820 | 2,104,494 |
 | 2026-12-07 | OpenAI Codex | #43 | 2,326,717 | 2,296,960 | 6,801 | 2,333,518 |
 | 2026-12-07 | OpenAI Codex | #44, #45 | 1,697,996 | 1,693,184 | 4,845 | 1,702,841 |
+| 2026-12-07 | OpenAI Codex | PR #81 source attribution | 1,566,263 | 1,562,240 | 1,925 | 1,568,188 |
 
 Counts are the difference between the Codex desktop session log's cumulative token counts
 before the implementation turn and at the verification checkpoint. Input includes cached
