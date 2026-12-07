@@ -38,7 +38,7 @@ the container stops.
 
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
-  (current: **84.8% branch**, 134/158 branches — minimum enforced is 55%)
+  (current: **90.09% branch**, 200/222 branches — minimum enforced is 80%)
 - **Checkstyle report:** `target/checkstyle-result.xml`
   (build fails on any violation; must be clean to proceed)
 
