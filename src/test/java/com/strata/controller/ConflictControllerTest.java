@@ -10,7 +10,11 @@ import com.strata.auth.TokenAuthFilter;
 import com.strata.dto.DetectConflictsResponse;
 import com.strata.service.ConflictService;
 import java.util.List;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
@@ -51,5 +55,26 @@ class ConflictControllerTest {
             """, true));
 
     verify(service).detectConflicts("ana-1", null);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"0, 0.0", "1, 1.0", ".5, 0.5"})
+  @DisplayName("P2: decimal values at and between the endpoints bind to a number")
+  void acceptsDecimalThreshold(String threshold, double expected) throws Exception {
+    when(service.detectConflicts("ana-1", expected)).thenReturn(new DetectConflictsResponse(
+        List.of(), List.of(), List.of()));
+
+    mvc.perform(get("/analyses/ana-1/conflicts").param("conflictThreshold", threshold))
+        .andExpect(status().isOk());
+
+    verify(service).detectConflicts("ana-1", expected);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "0.5d", "0.5f", "0x1.0p-1", "5e-1", "-0.01", "1.00000000000000001"})
+  @DisplayName("P3: malformed or out-of-range thresholds return 400")
+  void rejectsInvalidThreshold(String threshold) throws Exception {
+    mvc.perform(get("/analyses/ana-1/conflicts").param("conflictThreshold", threshold))
+        .andExpect(status().isBadRequest());
   }
 }

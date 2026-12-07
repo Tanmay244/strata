@@ -35,6 +35,18 @@ class ConsensusServiceTest {
   }
 
   @Test
+  void preservesClaimSpellingFromLowestNumericEvidenceId() {
+    InMemoryStore store = new InMemoryStore();
+    store.saveAnalysis(analysis("ana-1", 2));
+    store.saveEvidence(evidence("ev-10", "ana-1", "approve", 0.4, AcceptanceStatus.ACCEPTED));
+    store.saveEvidence(evidence("ev-2", "ana-1", "APPROVE", 0.7, AcceptanceStatus.ACCEPTED));
+
+    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus("ana-1");
+
+    assertEquals("APPROVE", response.getConsensusClaim());
+  }
+
+  @Test
   void rejectsWhenMinimumEvidenceCountIsNotMet() {
     InMemoryStore store = new InMemoryStore();
     store.saveAnalysis(analysis("ana-1", 2));
