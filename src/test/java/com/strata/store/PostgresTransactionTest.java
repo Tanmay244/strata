@@ -50,13 +50,13 @@ class PostgresTransactionTest {
   @Test
   void failedUnitOfWorkLeavesNothingBehind() {
     assertThrows(IllegalStateException.class, () -> store.inTransaction(() -> {
-      store.saveReceipt("create-analysis", "req-1", "ana-1");
+      store.saveReceipt("cli-1", "create-analysis", "req-1", "ana-1");
       store.saveAnalysis(analysis("ana-1"));
       throw new IllegalStateException("simulated failure after both writes");
     }));
 
     assertTrue(store.findAnalysis("ana-1").isEmpty());
-    assertTrue(store.findReceipt("create-analysis", "req-1").isEmpty());
+    assertTrue(store.findReceipt("cli-1", "create-analysis", "req-1").isEmpty());
   }
 
   @Test

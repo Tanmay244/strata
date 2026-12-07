@@ -37,7 +37,8 @@ public class ConflictService {
    * READY and FINALIZED analyses can also be read. This operation must not change their status,
    * create records, consume IDs, or use the write-operation idempotency helper.
    */
-  public DetectConflictsResponse detectConflicts(String analysisId, Double conflictThreshold) {
+  public DetectConflictsResponse detectConflicts(
+      String clientId, String analysisId, Double conflictThreshold) {
     double threshold = conflictThreshold == null ? DEFAULT_THRESHOLD : conflictThreshold;
     // NaN passes ordinary less-than/greater-than range checks, so check finiteness explicitly.
     if (!Double.isFinite(threshold) || threshold < 0 || threshold > 1) {
@@ -47,7 +48,8 @@ public class ConflictService {
     if (analysisId == null || analysisId.isBlank()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "analysisId is required");
     }
-    if (store.findAnalysis(analysisId).isEmpty()) {
+    // Another client's analysis answers exactly like an unknown one.
+    if (store.findAnalysis(analysisId).filter(found -> found.isOwnedBy(clientId)).isEmpty()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis does not exist");
     }
 

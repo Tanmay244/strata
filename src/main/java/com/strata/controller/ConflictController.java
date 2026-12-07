@@ -1,5 +1,6 @@
 package com.strata.controller;
 
+import com.strata.auth.TokenAuthFilter;
 import com.strata.dto.DetectConflictsResponse;
 import com.strata.service.ConflictService;
 import java.math.BigDecimal;
@@ -9,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,12 +30,13 @@ public class ConflictController {
   /** Returns conflicts at the requested threshold, or 0.6 when it is omitted. */
   @GetMapping("/{analysisId}/conflicts")
   public ResponseEntity<DetectConflictsResponse> detectConflicts(
+      @RequestAttribute(TokenAuthFilter.CLIENT_ID_ATTRIBUTE) String clientId,
       @PathVariable String analysisId,
       @RequestParam(required = false) String conflictThreshold) {
     // Bind as text to distinguish an omitted parameter (default) from an empty value (400).
     // Spring's Double binding would otherwise turn an empty query value into null.
     Double threshold = conflictThreshold == null ? null : parseThreshold(conflictThreshold);
-    return ResponseEntity.ok(service.detectConflicts(analysisId, threshold));
+    return ResponseEntity.ok(service.detectConflicts(clientId, analysisId, threshold));
   }
 
   private static double parseThreshold(String value) {

@@ -15,9 +15,10 @@ AI-assisted (Claude Code); see `docs/ai-usage/tushar-mittal.md`.
 
 | Input | ID | Partition | Valid? | Representative / boundary values | Expected | Test(s) |
 | --- | --- | --- | --- | --- | --- | --- |
-| `saveReceipt(op, req, id)` | IR1 | New operation and requestId | Yes | `create-analysis`, `req-1`, `ana-1` | `true`; `findReceipt` returns `ana-1` | `StrataStoreContract.receiptIsFoundByOperationAndRequestId` |
+| `saveReceipt(client, op, req, id)` | IR1 | New operation and requestId | Yes | `create-analysis`, `req-1`, `ana-1` | `true`; `findReceipt` returns `ana-1` | `StrataStoreContract.receiptIsFoundByOperationAndRequestId` |
 | `saveReceipt` | IR2 | Same operation and requestId again | No | `req-1` with `ana-2` | `false`; still `ana-1` | `StrataStoreContract.secondReceiptForTheSameRequestIsRefusedAndKeepsTheFirst` |
 | `saveReceipt` | IR3 | Same requestId, other operation | Yes | `submit-evidence`, `req-1` | `true`; each operation keeps its own id | `StrataStoreContract.sameRequestIdIsIndependentPerOperation` |
+| `saveReceipt` | IR3a | Same operation and requestId from another client | Yes | `cli-owner` and `cli-other`, both `req-1` | `true` for both; each client finds its own record | `StrataStoreContract.receiptsOfDifferentClientsAreIndependent` |
 | `findReceipt` | IR4 | Unknown requestId, or known one under another operation | Yes | `req-2`; `submit-evidence` + `req-1` | Empty | `StrataStoreContract.receiptIsFoundByOperationAndRequestId` |
 | `purgeReceiptsBefore(cutoff)` | IR5 | Cutoff before every receipt | Yes | now − 1 hour | `0` deleted | `StrataStoreContract.receiptsCreatedBeforeTheCutoffAreDeleted` |
 | `purgeReceiptsBefore(cutoff)` | IR6 | Cutoff after every receipt | Yes | now + 1 hour | `2` deleted; lookups empty | `StrataStoreContract.receiptsCreatedBeforeTheCutoffAreDeleted` |

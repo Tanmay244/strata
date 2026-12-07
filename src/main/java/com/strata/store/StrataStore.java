@@ -55,18 +55,20 @@ public interface StrataStore {
   Optional<FinalDecision> findDecision(String decisionId);
 
   /**
-   * Returns the id of the record that {@code requestId} created for {@code operation}, if a
-   * receipt for it is still kept.
+   * Returns the id of the record that {@code clientId} created with {@code requestId} for
+   * {@code operation}, if a receipt for it is still kept. Receipts of different clients never
+   * match each other.
    */
-  Optional<String> findReceipt(String operation, String requestId);
+  Optional<String> findReceipt(String clientId, String operation, String requestId);
 
   /**
-   * Records that {@code requestId} created {@code recordId} for {@code operation}. Returns false,
-   * and changes nothing, when a receipt for that operation and requestId already exists. Call it
+   * Records that {@code requestId} from {@code clientId} created {@code recordId} for
+   * {@code operation}. Returns false, and changes nothing, when that client already has a receipt
+   * for that operation and requestId. Call it
    * inside {@link #inTransaction} or {@link #inAnalysisTransaction} together with the record's
    * save, so a lost race leaves no record behind.
    */
-  boolean saveReceipt(String operation, String requestId, String recordId);
+  boolean saveReceipt(String clientId, String operation, String requestId, String recordId);
 
   /**
    * Deletes receipts created before {@code cutoff} and returns how many were deleted. (Named

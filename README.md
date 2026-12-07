@@ -134,10 +134,10 @@ available.
 |---|---|---|---|---|
 | Register client | `POST /clients` | JSON: required `name` (nonblank; at most 100 characters after trimming) | `201`; `clientId`, `name`, one-time `token`, `createdAt` | `400` invalid or missing body/name |
 | Create analysis | `POST /analyses` | JSON: required `requestId`, `topic`; optional `description`, `minimumEvidenceCount` (default `1`, minimum `1`) | `201` new analysis or `200` replay; `analysisId`, `status`, `createdAt`, `minimumEvidenceCount` | `400` invalid or missing fields, `409` same `requestId` with different fields |
-| Submit evidence | `POST /analyses/{analysisId}/evidence` | JSON: required `requestId`, `sourceId`, `claim`, `confidenceScore`, `evidenceType`; optional object `metadata` | `200`; `evidenceId`, `normalizedConfidenceScore`, `submittedAt`, `acceptanceStatus` | `400` invalid input, `404` unknown analysis, `409` closed analysis, conflicting retry or duplicate |
-| Detect conflicts | `GET /analyses/{analysisId}/conflicts` | Optional query `conflictThreshold` (default `0.6`, plain decimal in `[0, 1]`) | `200`; `conflictingSourcePairs`, `conflictSeverityScores`, `conflictingClaims` | `400` invalid threshold, `404` unknown analysis, `409` fewer than two accepted evidence records |
-| Compute consensus | `POST /analyses/{analysisId}/consensus` | No body | `200`; `consensusResultId`, `consensusClaim`, `consensusConfidenceScore`, `evidenceCount` | `400` invalid analysis ID, `404` unknown analysis, `409` insufficient evidence, finalized analysis, invalid stored evidence or all accepted evidence having confidence `0` |
-| Finalize decision | `POST /analyses/{analysisId}/decision` | JSON: required `requestId`, `consensusResultId`; optional `minimumConfidenceThreshold` in `[0, 1]` | `200`; `decisionId`, `finalDecision`, `confidenceScore`, `analysisStatus`, `supportingEvidenceIds` | `400` invalid input, `404` unknown analysis, `409` already finalized or replay does not match, `422` missing/mismatched consensus or confidence below threshold |
+| Submit evidence | `POST /analyses/{analysisId}/evidence` | JSON: required `requestId`, `sourceId`, `claim`, `confidenceScore`, `evidenceType`; optional object `metadata` | `200`; `evidenceId`, `normalizedConfidenceScore`, `submittedAt`, `acceptanceStatus` | `400` invalid input, `404` unknown analysis or one owned by another client, `409` closed analysis, conflicting retry or duplicate |
+| Detect conflicts | `GET /analyses/{analysisId}/conflicts` | Optional query `conflictThreshold` (default `0.6`, plain decimal in `[0, 1]`) | `200`; `conflictingSourcePairs`, `conflictSeverityScores`, `conflictingClaims` | `400` invalid threshold, `404` unknown analysis or one owned by another client, `409` fewer than two accepted evidence records |
+| Compute consensus | `POST /analyses/{analysisId}/consensus` | No body | `200`; `consensusResultId`, `consensusClaim`, `consensusConfidenceScore`, `evidenceCount` | `400` invalid analysis ID, `404` unknown analysis or one owned by another client, `409` insufficient evidence, finalized analysis, invalid stored evidence or all accepted evidence having confidence `0` |
+| Finalize decision | `POST /analyses/{analysisId}/decision` | JSON: required `requestId`, `consensusResultId`; optional `minimumConfidenceThreshold` in `[0, 1]` | `200`; `decisionId`, `finalDecision`, `confidenceScore`, `analysisStatus`, `supportingEvidenceIds` | `400` invalid input, `404` unknown analysis or one owned by another client, `409` already finalized or replay does not match, `422` missing/mismatched consensus or confidence below threshold |
 
 Every endpoint except `POST /clients` requires `Authorization: Bearer <token>`. Authentication
 runs before request validation. Missing, malformed or unknown tokens return `401` with
@@ -194,9 +194,15 @@ curl -s -X POST http://localhost:8080/analyses \
 **How client instances are told apart.** A client is one running program that registered and
 holds its own token, not an IP address or a person. Two instances on two machines each call
 `POST /clients` once, save their token, and get different `clientId`s. The service identifies
-every request by its token. Ownership of analyses and per-client `requestId` scoping follow in a
-later change (#35). Registration is open and has no rate limit, tokens do not expire, and clients
-are lost on restart in the default in-memory mode. Design note: `docs/design/0001-client-identity.md`.
+every request by its token. Registration is open and has no rate limit, tokens do not expire, and
+clients are lost on restart in the default in-memory mode. Design notes:
+`docs/design/0001-client-identity.md` and `docs/design/0002-per-client-scoping.md`.
+
+**What a client can see.** An analysis belongs to the client that created it. For Submit Evidence,
+Detect Conflicts, Compute Consensus and Finalize Decision, an analysis created by another client
+answers `404` with the same text as an unknown id, so a client cannot tell "not yours" from "does
+not exist". The check runs after the token (`401`) and request validation (`400`) and before any
+state check (`409`, `422`). Request ids are scoped the same way: see "Idempotency".
 
 The end-to-end walkthrough below includes authentication on every protected request. The later
 endpoint-specific `curl` examples omit the `Authorization` header for brevity; add it to each
@@ -209,6 +215,11 @@ Operations that create records (Create Analysis, Submit Evidence, Finalize Decis
 `requestId`. The store keeps an idempotency receipt per operation and `requestId` that points at
 the record the first request created, so a retry gets the original record back. Receipts live in
 the store (`idempotency_receipts` on Postgres), so retries still work after a restart there.
+
+A receipt belongs to the client that made the request: it is keyed by client, operation and
+`requestId`. Two clients can use the same `requestId` without seeing each other's records, and a
+client that sends another client's `requestId` for that client's analysis gets `404`, never the
+other client's record.
 
 - The receipt is claimed in the same transaction that saves the record. If two requests with the
   same `requestId` race, one wins; the other is answered from the winner's record, or `409` if

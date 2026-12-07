@@ -1,5 +1,6 @@
 package com.strata.store;
 
+import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,7 +31,7 @@ class ReceiptRetentionTest {
     int deleted = jobAt(store, Instant.now().plus(Duration.ofDays(29))).purgeExpiredReceipts();
 
     assertEquals(0, deleted);
-    assertTrue(store.findReceipt("create-analysis", "req-1").isPresent());
+    assertTrue(store.findReceipt(OWNER, "create-analysis", "req-1").isPresent());
   }
 
   @Test
@@ -41,7 +42,7 @@ class ReceiptRetentionTest {
     int deleted = jobAt(store, Instant.now().plus(Duration.ofDays(31))).purgeExpiredReceipts();
 
     assertEquals(1, deleted);
-    assertTrue(store.findReceipt("create-analysis", "req-1").isEmpty());
+    assertTrue(store.findReceipt(OWNER, "create-analysis", "req-1").isEmpty());
   }
 
   @Test
@@ -54,7 +55,7 @@ class ReceiptRetentionTest {
 
   private static InMemoryStore storeWithReceipt() {
     InMemoryStore store = new InMemoryStore();
-    store.saveReceipt("create-analysis", "req-1", "ana-1");
+    store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-1");
     return store;
   }
 

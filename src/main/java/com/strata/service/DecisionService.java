@@ -43,6 +43,7 @@ public class DecisionService {
    * FINALIZED. A repeated requestId returns the original decision.
    */
   public FinalizeDecisionResponse finalizeDecision(
+      String clientId,
       String analysisId,
       FinalizeDecisionRequest request) {
     if (request == null) {
@@ -61,29 +62,31 @@ public class DecisionService {
 
     try {
       return store.inAnalysisTransaction(
-          analysisId, () -> finalizeLocked(analysisId, request, threshold));
+          analysisId, () -> finalizeLocked(clientId, analysisId, request, threshold));
     } catch (ReceiptTakenException lostRace) {
       // The same requestId committed first for another analysis: answer from that decision.
-      FinalDecision recorded = recordedDecision(request.getRequestId()).orElseThrow();
+      FinalDecision recorded = recordedDecision(clientId, request.getRequestId()).orElseThrow();
       requireSameRequest(recorded, analysisId, request);
       return toResponse(recorded, AnalysisStatus.FINALIZED);
     }
   }
 
   private FinalizeDecisionResponse finalizeLocked(
-      String analysisId, FinalizeDecisionRequest request, Double threshold) {
+      String clientId, String analysisId, FinalizeDecisionRequest request, Double threshold) {
     // A replay must be answered before the FINALIZED check, which the first call itself triggers.
     // It must also match the original request, or the client would be told that a different
     // analysis was finalized when it was not.
-    FinalDecision recorded = recordedDecision(request.getRequestId()).orElse(null);
+    FinalDecision recorded = recordedDecision(clientId, request.getRequestId()).orElse(null);
     if (recorded != null) {
       requireSameRequest(recorded, analysisId, request);
       return toResponse(recorded, AnalysisStatus.FINALIZED);
     }
 
+    // Another client's analysis answers exactly like an unknown one.
     Analysis analysis =
         store
             .findAnalysis(analysisId)
+            .filter(found -> found.isOwnedBy(clientId))
             .orElseThrow(() -> new ResourceNotFoundException("Analysis not found: " + analysisId));
     // Checked under the analysis lock, so two finalizes with different requestIds cannot both
     // pass it (L5).
@@ -108,11 +111,15 @@ public class DecisionService {
               + " is below the minimum threshold "
               + threshold);
     }
-    return toResponse(createDecision(analysis, consensus, request), AnalysisStatus.FINALIZED);
+    return toResponse(
+        createDecision(clientId, analysis, consensus, request), AnalysisStatus.FINALIZED);
   }
 
   private FinalDecision createDecision(
-      Analysis analysis, ConsensusResult consensus, FinalizeDecisionRequest request) {
+      String clientId,
+      Analysis analysis,
+      ConsensusResult consensus,
+      FinalizeDecisionRequest request) {
     FinalDecision decision = new FinalDecision();
     decision.setDecisionId(store.newId("dec"));
     decision.setRequestId(request.getRequestId());
@@ -124,7 +131,8 @@ public class DecisionService {
     decision.setSupportingEvidenceIds(acceptedEvidenceIds(analysis.getAnalysisId()));
     decision.setFinalizedAt(Timestamps.now());
     // Claim the receipt before saving, so a lost race leaves no decision behind in any store.
-    if (!store.saveReceipt(OPERATION, request.getRequestId(), decision.getDecisionId())) {
+    if (!store.saveReceipt(
+        clientId, OPERATION, request.getRequestId(), decision.getDecisionId())) {
       throw new ReceiptTakenException(request.getRequestId());
     }
     store.saveDecision(decision);
@@ -134,8 +142,8 @@ public class DecisionService {
     return decision;
   }
 
-  private Optional<FinalDecision> recordedDecision(String requestId) {
-    return store.findReceipt(OPERATION, requestId).flatMap(store::findDecision);
+  private Optional<FinalDecision> recordedDecision(String clientId, String requestId) {
+    return store.findReceipt(clientId, OPERATION, requestId).flatMap(store::findDecision);
   }
 
   private static void requireSameRequest(

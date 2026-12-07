@@ -96,6 +96,12 @@ public final class PostgresTestDatabase {
   /** Returns a {@link JdbcStrataStore} over the emptied database. */
   public static JdbcStrataStore emptyStore() {
     empty();
+    // Analyses point at their owner, so the client ids the tests use must exist.
+    JdbcClient.create(dataSource()).sql("""
+        INSERT INTO clients (client_id, name, token_hash, created_at) VALUES
+          ('cli-owner', 'test owner', repeat('a', 64), now()),
+          ('cli-other', 'test other', repeat('b', 64), now())
+        """).update();
     return new JdbcStrataStore(
         JdbcClient.create(dataSource()),
         new ObjectMapper(),

@@ -37,13 +37,13 @@ public class ConsensusService {
    * read and the move to READY run as one unit under the analysis lock, so evidence submitted at
    * the same moment is either counted or rejected, never accepted after the fact (L5).
    */
-  public ComputeConsensusResponse computeConsensus(String analysisId) {
+  public ComputeConsensusResponse computeConsensus(String clientId, String analysisId) {
     requireAnalysisId(analysisId);
-    return store.inAnalysisTransaction(analysisId, () -> computeLocked(analysisId));
+    return store.inAnalysisTransaction(analysisId, () -> computeLocked(clientId, analysisId));
   }
 
-  private ComputeConsensusResponse computeLocked(String analysisId) {
-    Analysis analysis = findAnalysis(analysisId);
+  private ComputeConsensusResponse computeLocked(String clientId, String analysisId) {
+    Analysis analysis = findAnalysis(clientId, analysisId);
     if (analysis.getStatus() == AnalysisStatus.FINALIZED) {
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "Finalized analysis cannot compute consensus");
@@ -66,8 +66,10 @@ public class ConsensusService {
     }
   }
 
-  private Analysis findAnalysis(String analysisId) {
+  private Analysis findAnalysis(String clientId, String analysisId) {
+    // Another client's analysis answers exactly like an unknown one.
     return store.findAnalysis(analysisId)
+        .filter(found -> found.isOwnedBy(clientId))
         .orElseThrow(() -> new ResponseStatusException(
             HttpStatus.NOT_FOUND, "Analysis does not exist"));
   }

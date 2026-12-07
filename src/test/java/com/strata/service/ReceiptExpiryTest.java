@@ -1,5 +1,6 @@
 package com.strata.service;
 
+import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -24,10 +25,10 @@ class ReceiptExpiryTest {
   void requestIdIsNewAgainAfterItsReceiptIsPurged() {
     InMemoryStore store = new InMemoryStore();
     AnalysisService service = new AnalysisService(store);
-    CreateAnalysisResponse first = service.createAnalysis(request());
+    CreateAnalysisResponse first = service.createAnalysis(OWNER, request());
 
     assertEquals(1, store.purgeReceiptsBefore(Instant.now().plusSeconds(1)));
-    CreateAnalysisResponse second = service.createAnalysis(request());
+    CreateAnalysisResponse second = service.createAnalysis(OWNER, request());
 
     assertFalse(second.isReplayed());
     assertNotEquals(first.getAnalysisId(), second.getAnalysisId());
