@@ -76,7 +76,8 @@ In repository **Settings > Secrets and variables > Actions > Variables**, set:
 | `STRATA_DATASOURCE_URL` | JDBC URL agreed with W2 after persistence is merged |
 
 Create a GitHub environment named `production` and configure required reviewers before using the
-workflow. The workload identity provider only trusts this repository's `main` branch.
+workflow. The workload identity provider requires both this repository's `main` branch and the
+`production` environment claim.
 No GitHub secret is needed for GCP authentication: the workflow exchanges its short-lived OIDC
 token for Google credentials. Avoid storing a downloaded service-account JSON key as a GitHub
 secret; it is long-lived and is not supported by this workflow.
