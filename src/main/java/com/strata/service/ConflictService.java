@@ -6,7 +6,6 @@ import com.strata.model.Evidence;
 import com.strata.store.InMemoryStore;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
@@ -25,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ConflictService {
 
   private static final double DEFAULT_THRESHOLD = 0.6;
+  private static final int MIN_ACCEPTED_EVIDENCE = 2;
 
   private final InMemoryStore store;
 
@@ -55,9 +55,9 @@ public class ConflictService {
     // Filter first so rejected evidence cannot satisfy the two-record prerequisite.
     List<Evidence> accepted = store.findEvidenceByAnalysis(analysisId).stream()
         .filter(item -> item.getAcceptanceStatus() == AcceptanceStatus.ACCEPTED)
-        .sorted(Comparator.comparing(Evidence::getEvidenceId))
+        .sorted(Evidence.BY_ID)
         .toList();
-    if (accepted.size() < 2) {
+    if (accepted.size() < MIN_ACCEPTED_EVIDENCE) {
       throw new ResponseStatusException(HttpStatus.CONFLICT,
           "At least two accepted evidence records are required");
     }

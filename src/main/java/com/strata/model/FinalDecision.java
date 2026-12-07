@@ -10,7 +10,9 @@ public class FinalDecision {
   private String requestId;
   private String analysisId;
   private String consensusResultId;
-  private String finalDecision;
+  /** Decision claim text (JSON property remains {@code finalDecision}). */
+  private String decisionClaim;
+  private Double minimumConfidenceThreshold;
   private double confidenceScore;
   private List<String> supportingEvidenceIds;
   private Instant finalizedAt;
@@ -55,14 +57,24 @@ public class FinalDecision {
     this.consensusResultId = consensusResultId;
   }
 
-  /** Returns finalDecision. */
+  /** Returns the decision claim text. */
   public String getFinalDecision() {
-    return finalDecision;
+    return decisionClaim;
   }
 
-  /** Sets finalDecision. */
+  /** Sets the decision claim text. */
   public void setFinalDecision(String finalDecision) {
-    this.finalDecision = finalDecision;
+    this.decisionClaim = finalDecision;
+  }
+
+  /** Returns the minimumConfidenceThreshold sent with the request, or null when none was sent. */
+  public Double getMinimumConfidenceThreshold() {
+    return minimumConfidenceThreshold;
+  }
+
+  /** Sets minimumConfidenceThreshold. */
+  public void setMinimumConfidenceThreshold(Double minimumConfidenceThreshold) {
+    this.minimumConfidenceThreshold = minimumConfidenceThreshold;
   }
 
   /** Returns confidenceScore. */
@@ -75,14 +87,15 @@ public class FinalDecision {
     this.confidenceScore = confidenceScore;
   }
 
-  /** Returns supportingEvidenceIds. */
+  /** Returns a copy of supportingEvidenceIds. */
   public List<String> getSupportingEvidenceIds() {
-    return supportingEvidenceIds;
+    return supportingEvidenceIds == null ? List.of() : List.copyOf(supportingEvidenceIds);
   }
 
-  /** Sets supportingEvidenceIds. */
+  /** Stores a copy of supportingEvidenceIds. */
   public void setSupportingEvidenceIds(List<String> supportingEvidenceIds) {
-    this.supportingEvidenceIds = supportingEvidenceIds;
+    this.supportingEvidenceIds =
+        supportingEvidenceIds == null ? List.of() : List.copyOf(supportingEvidenceIds);
   }
 
   /** Returns finalizedAt. */

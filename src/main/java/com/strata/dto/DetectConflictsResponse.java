@@ -18,8 +18,30 @@ public record DetectConflictsResponse(
 
   /** Copies both list levels so callers cannot accidentally change a returned report. */
   public DetectConflictsResponse {
-    conflictingSourcePairs = conflictingSourcePairs.stream().map(List::copyOf).toList();
+    conflictingSourcePairs = copyPairs(conflictingSourcePairs);
     conflictSeverityScores = List.copyOf(conflictSeverityScores);
-    conflictingClaims = conflictingClaims.stream().map(List::copyOf).toList();
+    conflictingClaims = copyPairs(conflictingClaims);
+  }
+
+  /** Returns an unmodifiable copy so callers cannot mutate the stored report. */
+  @Override
+  public List<List<String>> conflictingSourcePairs() {
+    return copyPairs(conflictingSourcePairs);
+  }
+
+  /** Returns an unmodifiable copy so callers cannot mutate the stored report. */
+  @Override
+  public List<Double> conflictSeverityScores() {
+    return List.copyOf(conflictSeverityScores);
+  }
+
+  /** Returns an unmodifiable copy so callers cannot mutate the stored report. */
+  @Override
+  public List<List<String>> conflictingClaims() {
+    return copyPairs(conflictingClaims);
+  }
+
+  private static List<List<String>> copyPairs(List<List<String>> pairs) {
+    return pairs.stream().map(List::copyOf).toList();
   }
 }
