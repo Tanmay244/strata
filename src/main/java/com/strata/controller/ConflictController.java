@@ -3,7 +3,6 @@ package com.strata.controller;
 import com.strata.dto.DetectConflictsResponse;
 import com.strata.service.ConflictService;
 import java.math.BigDecimal;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -19,8 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/analyses")
 public class ConflictController {
-
-  private static final Pattern DECIMAL = Pattern.compile("[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)");
 
   private final ConflictService service;
 
@@ -40,7 +37,7 @@ public class ConflictController {
   }
 
   private static double parseThreshold(String value) {
-    if (DECIMAL.matcher(value).matches()) {
+    if (isPlainDecimal(value)) {
       // Check the exact bounds before converting to double, which can round to 0 or 1.
       BigDecimal threshold = new BigDecimal(value);
       if (threshold.signum() >= 0 && threshold.compareTo(BigDecimal.ONE) <= 0) {
@@ -49,6 +46,24 @@ public class ConflictController {
     }
     throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
         "conflictThreshold must be a finite number in [0, 1]");
+  }
+
+  // AI-assisted decimal validation for L10.
+  private static boolean isPlainDecimal(String value) {
+    int start = value.startsWith("+") || value.startsWith("-") ? 1 : 0;
+    boolean decimalPointSeen = false;
+    boolean lastWasDigit = false;
+    for (int index = start; index < value.length(); index++) {
+      char character = value.charAt(index);
+      lastWasDigit = character >= '0' && character <= '9';
+      if (!lastWasDigit) {
+        if (character != '.' || decimalPointSeen) {
+          return false;
+        }
+        decimalPointSeen = true;
+      }
+    }
+    return lastWasDigit;
   }
 
   /** Returns a structured error for M4 without changing other milestones' error handling. */
