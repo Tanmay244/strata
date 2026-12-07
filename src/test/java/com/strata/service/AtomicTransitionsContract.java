@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.IntFunction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,6 +33,8 @@ import org.springframework.web.server.ResponseStatusException;
  * Concurrency behavior the services must keep on every {@link StrataStore} (findings L5 and the
  * receipt part of L11). Each test starts its racing calls together behind a latch and checks
  * that only the outcomes a serial order allows can happen.
+ *
+ * <p>Partitions: docs/partitions/units/IdempotencyReceipts.md.
  *
  * <p>AI-generated (Claude Code); see docs/ai-usage/tushar-mittal.md.
  */
@@ -66,6 +69,7 @@ abstract class AtomicTransitionsContract {
   }
 
   @Test
+  @DisplayName("IR14 | Eight concurrent creates with one requestId make one analysis")
   void sameRequestIdSentConcurrentlyCreatesOneAnalysis() throws Exception {
     List<CreateAnalysisResponse> responses =
         race(RACERS, i -> () -> analyses.createAnalysis(createRequest("req-same")));
@@ -77,6 +81,7 @@ abstract class AtomicTransitionsContract {
   }
 
   @Test
+  @DisplayName("A1 | Evidence racing consensus is either counted or rejected (L5)")
   void evidenceRacingConsensusIsEitherCountedOrRejected() throws Exception {
     for (int round = 0; round < ROUNDS; round++) {
       String analysisId = analysisWithEvidence("round-" + round, 1);
@@ -100,6 +105,7 @@ abstract class AtomicTransitionsContract {
   }
 
   @Test
+  @DisplayName("A2 | Concurrent finalizes with different requestIds finalize once (L5)")
   void concurrentFinalizesWithDifferentRequestIdsFinalizeOnce() throws Exception {
     String analysisId = analysisWithEvidence("finalize", 1);
     String consensusId = consensus.computeConsensus(analysisId).getConsensusResultId();
@@ -128,6 +134,7 @@ abstract class AtomicTransitionsContract {
   }
 
   @Test
+  @DisplayName("IR15 | A receipt answers a replay sent to a new service instance")
   void receiptsOutliveTheServiceThatWroteThem() {
     CreateAnalysisResponse first = analyses.createAnalysis(createRequest("req-restart"));
 

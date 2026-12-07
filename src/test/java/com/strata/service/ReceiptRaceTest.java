@@ -15,6 +15,7 @@ import com.strata.dto.SubmitEvidenceRequest;
 import com.strata.store.InMemoryStore;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -27,6 +28,8 @@ import org.springframework.web.server.ResponseStatusException;
  *
  * <p>For evidence and decisions the race can only cross analyses: two requests on the same
  * analysis are ordered by its lock, so the second already sees the first one's receipt.
+ *
+ * <p>Partitions: docs/partitions/units/IdempotencyReceipts.md.
  *
  * <p>AI-generated (Claude Code); see docs/ai-usage/tushar-mittal.md.
  */
@@ -48,6 +51,7 @@ class ReceiptRaceTest {
   }
 
   @Test
+  @DisplayName("IR12 | Create that loses the receipt race replays the winner")
   void createAnalysisThatLosesTheRaceReplaysTheWinner() {
     CreateAnalysisResponse winner = analyses.createAnalysis(createRequest("req-1", "Deploy?"));
     hideReceiptOnce(AnalysisService.OPERATION, "req-1");
@@ -59,6 +63,7 @@ class ReceiptRaceTest {
   }
 
   @Test
+  @DisplayName("IR13 | Create that loses the race with another body gets 409")
   void createAnalysisThatLosesTheRaceWithOtherBodyIsRejected() {
     analyses.createAnalysis(createRequest("req-1", "Deploy?"));
     hideReceiptOnce(AnalysisService.OPERATION, "req-1");
@@ -68,6 +73,7 @@ class ReceiptRaceTest {
   }
 
   @Test
+  @DisplayName("IR13 | Evidence that loses the race for another analysis gets 409")
   void submitEvidenceThatLosesTheRaceForAnotherAnalysisIsRejected() {
     String first = openAnalysis("ana-1");
     String second = openAnalysis("ana-2");
@@ -81,6 +87,7 @@ class ReceiptRaceTest {
   }
 
   @Test
+  @DisplayName("IR13 | Finalize that loses the race for another analysis gets 409")
   void finalizeThatLosesTheRaceForAnotherAnalysisIsRejected() {
     String first = openAnalysis("ana-1");
     evidence.submitEvidence(first, evidenceRequest("ev-1", "agent-a"));

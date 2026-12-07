@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.strata.common.Timestamps;
 import com.strata.model.Client;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -27,6 +28,7 @@ abstract class ClientStoreContract {
   }
 
   @Test
+  @DisplayName("C1 | Client ids are unique and carry the cli- prefix")
   void clientIdsAreUniqueAndPrefixed() {
     String first = store.newClientId();
     String second = store.newClientId();
@@ -36,6 +38,7 @@ abstract class ClientStoreContract {
   }
 
   @Test
+  @DisplayName("C2 | A saved client is found by its token hash")
   void savedClientIsFoundByTokenHash() {
     Client saved =
         store.save(new Client(store.newClientId(), "alice", hash('a'), Timestamps.now()));
@@ -44,6 +47,7 @@ abstract class ClientStoreContract {
   }
 
   @Test
+  @DisplayName("C3 | An unknown token hash is empty")
   void unknownTokenHashIsEmpty() {
     store.save(new Client(store.newClientId(), "alice", hash('a'), Timestamps.now()));
 
