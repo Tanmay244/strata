@@ -1,5 +1,6 @@
 package com.strata.service;
 
+import com.strata.common.ConflictException;
 import com.strata.common.IdempotencyHelper;
 import com.strata.common.InvalidRequestException;
 import com.strata.dto.CreateAnalysisRequest;
@@ -8,6 +9,7 @@ import com.strata.model.Analysis;
 import com.strata.model.AnalysisStatus;
 import com.strata.store.InMemoryStore;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
 
@@ -69,6 +71,16 @@ public class AnalysisService {
               return store.saveAnalysis(fresh);
             });
 
+    // A known requestId must carry the same body; otherwise the client believes a different
+    // analysis was created when it was not. Checked after getOrCreate so concurrent first
+    // requests with different bodies cannot both succeed.
+    if (!created.get() && !isSameRequest(analysis, request, minimumEvidenceCount)) {
+      throw new ConflictException(
+          "requestId "
+              + request.getRequestId()
+              + " was already used with a different request body");
+    }
+
     CreateAnalysisResponse response = new CreateAnalysisResponse();
     response.setAnalysisId(analysis.getAnalysisId());
     response.setStatus(analysis.getStatus());
@@ -76,6 +88,13 @@ public class AnalysisService {
     response.setMinimumEvidenceCount(analysis.getMinimumEvidenceCount());
     response.setReplayed(!created.get());
     return response;
+  }
+
+  private static boolean isSameRequest(
+      Analysis existing, CreateAnalysisRequest request, int effectiveMinimumEvidenceCount) {
+    return Objects.equals(existing.getTopic(), request.getTopic())
+        && Objects.equals(existing.getDescription(), request.getDescription())
+        && existing.getMinimumEvidenceCount() == effectiveMinimumEvidenceCount;
   }
 
   private static boolean isBlank(String value) {
