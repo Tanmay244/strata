@@ -11,6 +11,8 @@ const usage = `Usage:
   node client/strata.mjs register <name> [--base-url URL] [--profile FILE]
   node client/strata.mjs submit <reviews.json> [--base-url URL] [--profile FILE]
                                               [--request-id ID]
+  node client/strata.mjs run <reviews.json> [--base-url URL] [--profile FILE]
+                                           [--request-id ID]
 
 Environment: STRATA_BASE_URL overrides the local default (${defaultBaseUrl}).
 STRATA_TOKEN supplies a bearer token in place of the registration profile.`;
@@ -41,8 +43,11 @@ async function loadJson(path) {
   }
 }
 
-async function post(url, path, body, token) {
-  const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+async function requestJson(method, url, path, token, body) {
+  const headers = { Accept: 'application/json' };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
@@ -50,15 +55,15 @@ async function post(url, path, body, token) {
   let response;
   try {
     response = await fetch(`${url}${path}`, {
-      method: 'POST', headers, body: JSON.stringify(body), redirect: 'error',
+      method, headers, body: JSON.stringify(body), redirect: 'error',
       signal: AbortSignal.timeout(15_000),
     });
   } catch {
-    throw new Error(`POST ${path} failed to connect or timed out. Check the service URL.`);
+    throw new Error(`${method} ${path} failed to connect or timed out. Check the service URL.`);
   }
   if (!response.ok) {
     const hint = response.status === 401 ? ' Check the bearer token or register again.' : '';
-    throw new Error(`POST ${path} returned HTTP ${response.status}.${hint}`);
+    throw new Error(`${method} ${path} returned HTTP ${response.status}.${hint}`);
   }
 
   try {
@@ -68,10 +73,10 @@ async function post(url, path, body, token) {
     }
   } catch (error) {
     if (!(error instanceof SyntaxError)) {
-      throw new Error(`Could not read the response from POST ${path}.`);
+      throw new Error(`Could not read the response from ${method} ${path}.`);
     }
   }
-  throw new Error(`POST ${path} did not return a JSON object.`);
+  throw new Error(`${method} ${path} did not return a JSON object.`);
 }
 
 async function register(url, name, profilePath) {
@@ -89,7 +94,7 @@ async function register(url, name, profilePath) {
 
   let saved = false;
   try {
-    const { clientId, token } = await post(url, '/clients', { name });
+    const { clientId, token } = await requestJson('POST', url, '/clients', undefined, { name });
     if (!nonblank(clientId) || !nonblank(token)) {
       throw new Error('The service did not return a client ID and bearer token.');
     }
@@ -120,7 +125,7 @@ async function tokenFor(url, profilePath) {
   return profile.token;
 }
 
-async function submit(url, inputPath, profilePath, requestId) {
+async function submitReviews(url, inputPath, profilePath, requestId, completePanel) {
   if (!nonblank(requestId) || requestId.length > 100 || requestId !== requestId.trim()) {
     throw new Error('Use a request ID of 1–100 characters without surrounding whitespace.');
   }
@@ -129,6 +134,9 @@ async function submit(url, inputPath, profilePath, requestId) {
   if (!isObject(input) || !nonblank(input.topic)
       || !Array.isArray(input.reviews) || input.reviews.length === 0) {
     throw new Error('The input must contain a topic and a nonempty reviews array.');
+  }
+  if (completePanel && input.reviews.length < 2) {
+    throw new Error('The review-panel run requires at least two reviews.');
   }
   const evidence = input.reviews.map((review, index) => {
     if (!isObject(review) || !nonblank(review.sourceId) || !nonblank(review.claim)
@@ -144,22 +152,66 @@ async function submit(url, inputPath, profilePath, requestId) {
 
   const token = await tokenFor(url, profilePath);
   console.log(`Request ID: ${requestId}`);
-  const { analysisId } = await post(url, '/analyses', {
+  const { analysisId } = await requestJson('POST', url, '/analyses', token, {
     requestId, topic: input.topic, minimumEvidenceCount: evidence.length,
-  }, token);
+  });
   if (!nonblank(analysisId)) {
     throw new Error('The service did not return an analysis ID.');
   }
   console.log(`Analysis: ${analysisId}`);
 
+  const analysisPath = `/analyses/${encodeURIComponent(analysisId)}`;
   for (const review of evidence) {
-    const receipt = await post(url, `/analyses/${encodeURIComponent(analysisId)}/evidence`,
-      review, token);
+    const receipt = await requestJson('POST', url, `${analysisPath}/evidence`, token, review);
     if (!nonblank(receipt.evidenceId) || !nonblank(receipt.acceptanceStatus)) {
       throw new Error(`The service did not return an evidence receipt for ${review.sourceId}.`);
     }
     console.log(`${review.sourceId}: ${receipt.acceptanceStatus} (${receipt.evidenceId})`);
+    if (completePanel && receipt.acceptanceStatus !== 'ACCEPTED') {
+      throw new Error(`The review from ${review.sourceId} was not accepted.`);
+    }
   }
+  return { analysisPath, token };
+}
+
+async function completeReviewPanel(url, analysisPath, token, requestId) {
+  const { conflictingSourcePairs, conflictingClaims, conflictSeverityScores } =
+    await requestJson('GET', url, `${analysisPath}/conflicts`, token);
+  if (!Array.isArray(conflictingSourcePairs) || !Array.isArray(conflictingClaims)
+      || !Array.isArray(conflictSeverityScores)
+      || conflictingSourcePairs.length !== conflictingClaims.length
+      || conflictingSourcePairs.length !== conflictSeverityScores.length) {
+    throw new Error('The service returned an invalid conflict report.');
+  }
+
+  console.log(`Conflicts: ${conflictingSourcePairs.length}`);
+  for (const [index, sources] of conflictingSourcePairs.entries()) {
+    const claims = conflictingClaims[index];
+    const score = conflictSeverityScores[index];
+    if (!Array.isArray(sources) || sources.length !== 2 || !sources.every(nonblank)
+        || !Array.isArray(claims) || claims.length !== 2 || !claims.every(nonblank)
+        || !Number.isFinite(score)) {
+      throw new Error('The service returned an invalid conflict pair.');
+    }
+    console.log(`  ${sources[0]} (${claims[0]}) vs ${sources[1]} (${claims[1]}), severity ${score}`);
+  }
+
+  const { consensusResultId, consensusClaim, consensusConfidenceScore } =
+    await requestJson('POST', url, `${analysisPath}/consensus`, token);
+  if (!nonblank(consensusResultId) || !nonblank(consensusClaim)
+      || !Number.isFinite(consensusConfidenceScore)) {
+    throw new Error('The service returned an invalid consensus result.');
+  }
+  console.log(`Consensus: ${consensusClaim} (${consensusResultId}), confidence ${consensusConfidenceScore}`);
+
+  const { decisionId, finalDecision, analysisStatus } = await requestJson(
+    'POST', url, `${analysisPath}/decision`, token,
+    { requestId: `${requestId}-decision`, consensusResultId },
+  );
+  if (!nonblank(decisionId) || !nonblank(finalDecision) || analysisStatus !== 'FINALIZED') {
+    throw new Error('The service did not return a finalized decision.');
+  }
+  console.log(`Decision: ${finalDecision} (${decisionId}), ${analysisStatus}`);
 }
 
 async function main() {
@@ -177,7 +229,7 @@ async function main() {
     console.log(usage);
     return;
   }
-  if (!['register', 'submit'].includes(command) || positionals.length !== 2
+  if (!['register', 'submit', 'run'].includes(command) || positionals.length !== 2
       || (command === 'register' && values['request-id'] !== undefined)) {
     throw new Error(usage);
   }
@@ -186,8 +238,15 @@ async function main() {
   const profile = values.profile ?? join(homedir(), '.strata-client.json');
   if (command === 'register') {
     await register(url, argument, profile);
-  } else {
-    await submit(url, argument, profile, values['request-id'] ?? randomUUID());
+    return;
+  }
+
+  const requestId = values['request-id'] ?? randomUUID();
+  const completePanel = command === 'run';
+  const { analysisPath, token } = await submitReviews(url, argument, profile, requestId,
+    completePanel);
+  if (completePanel) {
+    await completeReviewPanel(url, analysisPath, token, requestId);
   }
 }
 

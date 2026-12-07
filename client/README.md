@@ -1,8 +1,8 @@
 # Strata reviewer CLI
 
-The CLI reads reviewer evidence from a JSON file, creates an analysis, and submits each
-review over the Strata HTTP API. It requires Node.js 22 or newer. Run it directly from the
-repository root with no dependency installation or build step.
+The CLI reads reviewer evidence from a JSON file and runs a review panel over the Strata HTTP API.
+It requires Node.js 22 or newer. Run it directly from the repository root with no dependency
+installation or build step.
 
 ## Run locally
 
@@ -10,15 +10,19 @@ Start the service with `mvn spring-boot:run` in one terminal, then run these com
 
 ```sh
 node client/strata.mjs register my-laptop
-node client/strata.mjs submit client/examples/reviews.json
+node client/strata.mjs run client/examples/reviews.json
 ```
 
-The command prints the request ID, analysis ID, and one evidence receipt per reviewer. For the
-example, expect two `ACCEPTED` receipts.
+`run` requires at least two reviews. It creates an analysis, submits each review, detects
+conflicts using the service's default threshold, computes consensus, and finalizes the decision.
+For the example, expect two `ACCEPTED` receipts, a conflict between `reviewer-a` and `reviewer-b`
+with severity `0.8`, an `APPROVE` consensus, and a `FINALIZED` decision. IDs and consensus
+confidence depend on the service. Use `submit` to create an analysis and submit evidence only.
 
-Each new submission gets a fresh request ID. To retry a failed submission, rerun the same file
-with `--request-id` and the ID printed by the first attempt. Keep the review order and contents
-the same so the service can match earlier requests.
+Each new invocation gets a fresh request ID. To retry an interrupted command, rerun the same file
+and command with `--request-id` and the ID printed by the first attempt. Keep the review order and
+contents the same so the service can match earlier requests. A deployment that rejects consensus
+after finalization may return `409` when rerunning a panel it already finalized.
 
 ## Connect to another service instance
 
@@ -28,7 +32,7 @@ instance or service URL:
 
 ```sh
 node client/strata.mjs register my-laptop --base-url https://strata.example --profile ../strata-demo-profile.json
-node client/strata.mjs submit client/examples/reviews.json --base-url https://strata.example --profile ../strata-demo-profile.json
+node client/strata.mjs run client/examples/reviews.json --base-url https://strata.example --profile ../strata-demo-profile.json
 ```
 
 Replace `https://strata.example` with your deployment URL. Keep the profile outside the repository.
@@ -39,5 +43,7 @@ restart clears its in-memory registrations, register again with a fresh profile 
 
 ## Test the CLI
 
-Run `node --test client/strata.test.mjs` from the repository root. The test uses a local HTTP
-server and checks registration, bearer tokens, submitted evidence, and request IDs on retry.
+Run `node --test client/strata.test.mjs` from the repository root. The tests use a local HTTP
+server to check registration, bearer tokens, submitted evidence, request IDs on retry, and the
+review-panel call order. They also verify that a failed consensus call stops the run before
+finalization.
