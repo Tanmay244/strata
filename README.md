@@ -514,6 +514,10 @@ curl -s -X POST http://localhost:8080/analyses/ana-done/consensus
 | 404 | Analysis does not exist |
 | 409 | Fewer than `minimumEvidenceCount` accepted evidence records, or analysis is already `FINALIZED`, or evidence has invalid data |
 
+See the [Compute Consensus partitions](docs/partitions/api/compute-consensus.md) and
+[ConsensusService partitions](docs/partitions/units/ConsensusService.md) for the boundary and
+equivalence test matrix.
+
 M5 AI assistance notes: [docs/m5-ai-usage.md](docs/m5-ai-usage.md).
 
 ## Third-party libraries and tools
@@ -563,4 +567,12 @@ Workstream owners are listed in [docs/team.md](docs/team.md). Iteration-1 tasks 
 the closed issues #1 to #6.
 
 All configuration files needed to build, run, and test the service are in this repository.
-No external accounts or credentials are required beyond Java 17 and Maven 3.9+.
+Local build and test require Java 17 and Maven 3.9+; cloud deployment has separate prerequisites.
+
+## Cloud deployment
+
+Terraform configuration, a manual deploy/destroy workflow, and the credential-safe runbook are
+under [`infra/`](infra/) and [`docs/deployment/runbook.md`](docs/deployment/runbook.md). The
+workflow uses GitHub OIDC with Workload Identity Federation, not a stored service-account key.
+Deployment is gated on the Dockerfile and W2 PostgreSQL persistence work landing; no public
+service URL is available yet.

@@ -1,5 +1,7 @@
 package com.strata.dto;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Request for Submit Evidence. AI-assisted implementation. */
@@ -67,13 +69,20 @@ public class SubmitEvidenceRequest {
     this.evidenceType = evidenceType;
   }
 
-  /** Returns metadata. */
+  /** Returns a copy of metadata. */
   public Map<String, Object> getMetadata() {
-    return metadata;
+    return copyMetadata(metadata);
   }
 
-  /** Sets metadata. */
+  /** Stores a copy of metadata. */
   public void setMetadata(Map<String, Object> metadata) {
-    this.metadata = metadata;
+    this.metadata = copyMetadata(metadata);
+  }
+
+  private static Map<String, Object> copyMetadata(Map<String, Object> value) {
+    if (value == null) {
+      return Map.of();
+    }
+    return Collections.unmodifiableMap(new LinkedHashMap<>(value));
   }
 }

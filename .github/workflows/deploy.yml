@@ -1,0 +1,118 @@
+name: Deploy Strata
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Deploy the service or destroy its application infrastructure
+        required: true
+        type: choice
+        options:
+          - deploy
+          - destroy
+      confirm_destroy:
+        description: Confirm deletion of Cloud Run, Cloud SQL, Artifact Registry and Secret Manager resources
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: strata-cloud-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy or destroy Strata
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_DEPLOYER_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_region: ${{ vars.GCP_REGION }}
+      TF_VAR_database_tier: ${{ vars.CLOUD_SQL_TIER }}
+      TF_VAR_database_url: ${{ vars.STRATA_DATASOURCE_URL }}
+      TF_VAR_runtime_service_account_email: ${{ vars.RUNTIME_SERVICE_ACCOUNT_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require main branch
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "Deployments must be dispatched from main." >&2
+            exit 1
+          fi
+
+      - name: Require deployment configuration
+        run: |
+          test -n "$GCP_PROJECT_ID"
+          test -n "$GCP_REGION"
+          test -n "$TF_STATE_BUCKET"
+          test -n "$GCP_WORKLOAD_IDENTITY_PROVIDER"
+          test -n "$GCP_DEPLOYER_SERVICE_ACCOUNT"
+          test -n "$TF_VAR_database_tier"
+          test -n "$TF_VAR_runtime_service_account_email"
+          if [ "$DEPLOY_OPERATION" = "deploy" ]; then
+            test -n "$TF_VAR_database_url"
+          fi
+        env:
+          DEPLOY_OPERATION: ${{ inputs.operation }}
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.GCP_DEPLOYER_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+
+      - uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.3
+
+      - name: Initialize remote Terraform state
+        run: >-
+          terraform -chdir=infra/terraform init -input=false
+          -backend-config="bucket=${TF_STATE_BUCKET}"
+          -backend-config="prefix=strata/production"
+
+      - name: Require explicit destroy confirmation
+        if: inputs.operation == 'destroy' && inputs.confirm_destroy != true
+        run: |
+          echo "Set confirm_destroy to continue." >&2
+          exit 1
+
+      - name: Build and push container image
+        if: inputs.operation == 'deploy'
+        id: image
+        env:
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+        run: |
+          image="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/strata-images/strata:${GITHUB_SHA}"
+          gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+          docker build --tag "$image" .
+          docker push "$image"
+          echo "uri=$image" >> "$GITHUB_OUTPUT"
+
+      - name: Apply Terraform deployment
+        if: inputs.operation == 'deploy'
+        env:
+          TF_VAR_container_image: ${{ steps.image.outputs.uri }}
+        run: >-
+          terraform -chdir=infra/terraform apply -input=false -auto-approve
+          -var="deploy_service=true"
+          -var="container_image=${TF_VAR_container_image}"
+
+      - name: Destroy application infrastructure
+        if: inputs.operation == 'destroy'
+        run: terraform -chdir=infra/terraform destroy -input=false -auto-approve
