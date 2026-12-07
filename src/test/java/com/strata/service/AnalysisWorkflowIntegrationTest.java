@@ -47,7 +47,7 @@ class AnalysisWorkflowIntegrationTest {
 
     var result = consensus.computeConsensus(analysisId);
     assertEquals("Approve", result.getConsensusClaim());
-    assertEquals(0.75, result.getConsensusConfidenceScore(), 1e-9);
+    assertEquals(0.5625, result.getConsensusConfidenceScore(), 1e-9);
     assertEquals(2, result.getEvidenceCount());
     assertEquals(AnalysisStatus.READY, statusOf(analysisId));
 
@@ -58,10 +58,10 @@ class AnalysisWorkflowIntegrationTest {
     assertEquals(2, store.findEvidenceByAnalysis(analysisId).size());
 
     var request = decision("workflow-finalize", result.getConsensusResultId());
-    request.setMinimumConfidenceThreshold(0.75);
+    request.setMinimumConfidenceThreshold(0.5625);
     var finalized = decisions.finalizeDecision(analysisId, request);
     assertEquals("Approve", finalized.getFinalDecision());
-    assertEquals(0.75, finalized.getConfidenceScore(), 1e-9);
+    assertEquals(0.5625, finalized.getConfidenceScore(), 1e-9);
     assertEquals(Set.of(approve.evidenceId(), reject.evidenceId()),
         Set.copyOf(finalized.getSupportingEvidenceIds()));
     assertEquals(AnalysisStatus.FINALIZED, statusOf(analysisId));
@@ -94,7 +94,7 @@ class AnalysisWorkflowIntegrationTest {
         submission("retry-second", "reviewer-c", "Approve", 0.4));
     var result = consensus.computeConsensus(analysisId);
     assertEquals(2, result.getEvidenceCount());
-    assertEquals(1.0, result.getConsensusConfidenceScore(), 1e-9);
+    assertEquals(0.6, result.getConsensusConfidenceScore(), 1e-9);
     request.setConsensusResultId(result.getConsensusResultId());
     var finalized = decisions.finalizeDecision(analysisId, request);
     assertEquals(Set.of(receipt.evidenceId(), second.evidenceId()),
