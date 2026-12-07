@@ -1,8 +1,13 @@
 # Strata reviewer CLI
 
-The CLI reads reviewer evidence from a JSON file and runs a review panel over the Strata HTTP API.
-It requires Node.js 22 or newer. Run it directly from the repository root with no dependency
-installation or build step.
+The standalone CLI reads reviewer evidence from a JSON file and runs a review panel over the
+Strata HTTP API.
+
+## Build requirements
+
+Install Node.js 22 or newer. The CLI uses Node's standard library and runs directly from the
+repository root. It has no separate build or dependency installation. To run the service locally,
+follow the [Java 17 and Maven setup](../README.md#build-run-test).
 
 ## Run locally
 
@@ -15,16 +20,15 @@ node client/strata.mjs run client/examples/reviews.json
 
 `run` requires at least two reviews. It creates an analysis, submits each review, detects
 conflicts using the service's default threshold, computes consensus, and finalizes the decision.
-For the example, expect two `ACCEPTED` receipts, a conflict between `reviewer-a` and `reviewer-b`
-with severity `0.8`, an `APPROVE` consensus, and a `FINALIZED` decision. IDs and consensus
-confidence depend on the service. Use `submit` to create an analysis and submit evidence only.
+Use `submit` to create an analysis and submit evidence only. The
+[end-to-end checklist](E2E.md) lists the exact sample inputs and expected output for `run`.
 
 Each new invocation gets a fresh request ID. To retry an interrupted command, rerun the same file
 and command with `--request-id` and the ID printed by the first attempt. Keep the review order and
 contents the same so the service can match earlier requests. A deployment that rejects consensus
 after finalization may return `409` when rerunning a panel it already finalized.
 
-## Connect to another service instance
+## Connect to the cloud service
 
 Use `--base-url` or set `STRATA_BASE_URL`. The default is `http://localhost:8080`. For a cloud
 deployment, use its HTTPS URL. Register once per CLI instance, with a separate profile for each
@@ -35,9 +39,10 @@ node client/strata.mjs register my-laptop --base-url https://strata.example --pr
 node client/strata.mjs run client/examples/reviews.json --base-url https://strata.example --profile ../strata-demo-profile.json
 ```
 
-Replace `https://strata.example` with your deployment URL. Keep the profile outside the repository.
-By default, registration saves the bearer token to `.strata-client.json` in your
-home directory. Each registration creates a distinct service identity. If you have a token already,
+Replace `https://strata.example` in both commands with the deployed service's HTTPS base URL.
+Keep the profile outside the repository. By default, registration saves the bearer token to
+`.strata-client.json` in your home directory. Each instance registers separately and sends its
+own bearer token, which the service uses to identify the caller. If you already have a token,
 set `STRATA_TOKEN` in your environment to use it instead of reading a profile. If a local service
 restart clears its in-memory registrations, register again with a fresh profile path.
 

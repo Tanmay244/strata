@@ -4,6 +4,7 @@
 | --- | --- | --- | ---: | ---: | ---: | ---: |
 | 2026-12-06 | OpenAI Codex | #42 | 2,096,674 | 2,070,784 | 7,820 | 2,104,494 |
 | 2026-12-07 | OpenAI Codex | #43 | 2,326,717 | 2,296,960 | 6,801 | 2,333,518 |
+| 2026-12-07 | OpenAI Codex | #44, #45 | 1,697,996 | 1,693,184 | 4,845 | 1,702,841 |
 
 Counts are the difference between the Codex desktop session log's cumulative token counts
 before the implementation turn and at the verification checkpoint. Input includes cached
@@ -15,3 +16,6 @@ covered the CLI test, a run and retry against a local service, and `mvn clean ve
 
 For #43, Codex implemented the `run` command and tested its HTTP call order and failure handling.
 Verification also covered a complete local review-panel run and retry.
+
+For #44 and #45, Codex updated the client instructions and wrote the end-to-end checklist.
+It ran the checklist twice against the local service with a fresh client profile each time.
