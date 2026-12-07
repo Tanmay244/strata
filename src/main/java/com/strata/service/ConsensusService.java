@@ -17,7 +17,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Business logic for Compute Consensus. */
+/**
+ * Business logic for Compute Consensus. W2 analysis locking AI-assisted (Claude Code); see
+ * docs/ai-usage/tushar-mittal.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
+ */
 @Service
 public class ConsensusService {
 
@@ -29,26 +35,32 @@ public class ConsensusService {
     this.store = store;
   }
 
-  /** Computes and stores the highest-confidence compatible claim. */
-  public ComputeConsensusResponse computeConsensus(String analysisId) {
-    synchronized (this) {
-      requireAnalysisId(analysisId);
-      Analysis analysis = findAnalysis(analysisId);
-      if (analysis.getStatus() == AnalysisStatus.FINALIZED) {
-        throw new ResponseStatusException(
-            HttpStatus.CONFLICT, "Finalized analysis cannot compute consensus");
-      }
-      ConsensusResult existingResult = store.findConsensusByAnalysis(analysisId).orElse(null);
-      if (existingResult != null) {
-        return toResponse(existingResult);
-      }
-      List<Evidence> acceptedEvidence = findAcceptedEvidence(analysisId);
-      validateEvidenceCount(acceptedEvidence, analysis.getMinimumEvidenceCount());
-      ConsensusSelection selection = selectConsensus(acceptedEvidence);
-      ConsensusResult result = saveConsensus(analysisId, selection);
-      markReady(analysis, result);
-      return toResponse(result);
+  /**
+   * Computes and stores the highest-confidence compatible claim. The status check, the evidence
+   * read and the move to READY run as one unit under the analysis lock, so evidence submitted at
+   * the same moment is either counted or rejected, never accepted after the fact (L5).
+   */
+  public ComputeConsensusResponse computeConsensus(String clientId, String analysisId) {
+    requireAnalysisId(analysisId);
+    return store.inAnalysisTransaction(analysisId, () -> computeLocked(clientId, analysisId));
+  }
+
+  private ComputeConsensusResponse computeLocked(String clientId, String analysisId) {
+    Analysis analysis = findAnalysis(clientId, analysisId);
+    if (analysis.getStatus() == AnalysisStatus.FINALIZED) {
+      throw new ResponseStatusException(
+          HttpStatus.CONFLICT, "Finalized analysis cannot compute consensus");
     }
+    ConsensusResult existingResult = store.findConsensusByAnalysis(analysisId).orElse(null);
+    if (existingResult != null) {
+      return toResponse(existingResult);
+    }
+    List<Evidence> acceptedEvidence = findAcceptedEvidence(analysisId);
+    validateEvidenceCount(acceptedEvidence, analysis.getMinimumEvidenceCount());
+    ConsensusSelection selection = selectConsensus(acceptedEvidence);
+    ConsensusResult result = saveConsensus(analysisId, selection);
+    markReady(analysis, result);
+    return toResponse(result);
   }
 
   private static void requireAnalysisId(String analysisId) {
@@ -57,8 +69,10 @@ public class ConsensusService {
     }
   }
 
-  private Analysis findAnalysis(String analysisId) {
+  private Analysis findAnalysis(String clientId, String analysisId) {
+    // Another client's analysis answers exactly like an unknown one.
     return store.findAnalysis(analysisId)
+        .filter(found -> found.isOwnedBy(clientId))
         .orElseThrow(() -> new ResponseStatusException(
             HttpStatus.NOT_FOUND, "Analysis does not exist"));
   }

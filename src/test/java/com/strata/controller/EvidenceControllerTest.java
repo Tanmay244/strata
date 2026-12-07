@@ -1,5 +1,7 @@
 package com.strata.controller;
 
+import static com.strata.TestClients.CLIENT_ATTRIBUTE;
+import static com.strata.TestClients.OWNER;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -39,6 +41,7 @@ class EvidenceControllerTest {
     store = new InMemoryStore();
     Analysis analysis = new Analysis();
     analysis.setAnalysisId("ana-test");
+    analysis.setOwnerClientId(OWNER);
     analysis.setStatus(AnalysisStatus.OPEN);
     store.saveAnalysis(analysis);
     mvc = MockMvcBuilders.standaloneSetup(
@@ -50,7 +53,9 @@ class EvidenceControllerTest {
   @DisplayName("B1, S1, R1 | Return a receipt and replay the same JSON")
   void returnsReceiptAndReplaysIdenticalJson() throws Exception {
     String body = mapper.writeValueAsString(validBody());
-    String receipt = mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+    String receipt = mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
         .content(body))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.evidenceId").isString())
@@ -58,7 +63,10 @@ class EvidenceControllerTest {
         .andExpect(jsonPath("$.submittedAt").exists())
         .andExpect(jsonPath("$.acceptanceStatus").value("ACCEPTED"))
         .andReturn().getResponse().getContentAsString();
-    String retry = mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON).content(body))
+    String retry = mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body))
         .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
     assertEquals(mapper.readTree(receipt), mapper.readTree(retry));
     assertEquals(1, store.findEvidenceByAnalysis("ana-test").size());
@@ -70,7 +78,9 @@ class EvidenceControllerTest {
   void missingFieldsReturn400(String field) throws Exception {
     Map<String, Object> body = validBody();
     body.remove(field);
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
         .content(mapper.writeValueAsString(body))).andExpect(status().isBadRequest());
     assertTrue(store.findEvidenceByAnalysis("ana-test").isEmpty());
   }
@@ -79,7 +89,10 @@ class EvidenceControllerTest {
   @DisplayName("B2, B3, T1 | Invalid JSON or an invalid body returns 400")
   @ValueSource(strings = {"{}", "null", "{", "[]"})
   void invalidJsonOrBodyReturns400(String body) throws Exception {
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON).content(body))
+    mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body))
         .andExpect(status().isBadRequest());
     assertTrue(store.findEvidenceByAnalysis("ana-test").isEmpty());
   }
@@ -91,7 +104,9 @@ class EvidenceControllerTest {
   void rejectsInvalidMemberTypes(String partition, String field, String value) throws Exception {
     Map<String, Object> body = validBody();
     body.put(field, value);
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
         .content(mapper.writeValueAsBytes(body))).andExpect(status().isBadRequest());
     assertTrue(store.findEvidenceByAnalysis("ana-test").isEmpty());
   }
@@ -99,14 +114,18 @@ class EvidenceControllerTest {
   @Test
   @DisplayName("B2 | An omitted body returns 400")
   void missingBodyReturns400() throws Exception {
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON))
+    mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON))
         .andExpect(status().isBadRequest());
   }
 
   @Test
   @DisplayName("A2 | An unknown analysis returns 404")
   void unknownAnalysisReturns404() throws Exception {
-    mvc.perform(post("/analyses/missing/evidence").contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(post("/analyses/missing/evidence")
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
         .content(mapper.writeValueAsString(validBody()))).andExpect(status().isNotFound());
   }
 
@@ -114,7 +133,9 @@ class EvidenceControllerTest {
   @DisplayName("A3 | A closed analysis returns 409")
   void closedAnalysisReturns409() throws Exception {
     store.findAnalysis("ana-test").orElseThrow().setStatus(AnalysisStatus.READY);
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
         .content(mapper.writeValueAsString(validBody()))).andExpect(status().isConflict());
     assertTrue(store.findEvidenceByAnalysis("ana-test").isEmpty());
   }
@@ -123,14 +144,20 @@ class EvidenceControllerTest {
   @DisplayName("R2, R3 | Incompatible retries and exact duplicates return 409")
   void duplicatesAndIncompatibleRetriesReturn409() throws Exception {
     Map<String, Object> body = validBody();
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
         .content(mapper.writeValueAsString(body))).andExpect(status().isOk());
     body.put("requestId", "different-request");
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
         .content(mapper.writeValueAsString(body))).andExpect(status().isConflict());
     body.put("requestId", "request-1");
     body.put("claim", "Reject the change");
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
         .content(mapper.writeValueAsString(body))).andExpect(status().isConflict());
     assertEquals(1, store.findEvidenceByAnalysis("ana-test").size());
   }
@@ -145,12 +172,16 @@ class EvidenceControllerTest {
       body.put("requestId", "request-" + length);
       body.put("claim", "Boundary case " + length);
       body.put(field, "x".repeat(length));
-      mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+      mvc.perform(post(ENDPOINT)
+          .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+          .contentType(MediaType.APPLICATION_JSON)
           .content(mapper.writeValueAsBytes(body))).andExpect(status().isOk());
     }
     Map<String, Object> oversized = validBody();
     oversized.put(field, "x".repeat(limit + 1));
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
         .content(mapper.writeValueAsBytes(oversized))).andExpect(status().isBadRequest());
     assertEquals(2, store.findEvidenceByAnalysis("ana-test").size());
   }
@@ -164,7 +195,9 @@ class EvidenceControllerTest {
     Map<String, Object> body = validBody();
     int overhead = "{\"note\":\"é\"}".getBytes(UTF_8).length;
     body.put("metadata", Map.of("note", "x".repeat(bytes - overhead) + "é"));
-    mvc.perform(post(ENDPOINT).contentType(MediaType.APPLICATION_JSON)
+    mvc.perform(post(ENDPOINT)
+        .requestAttr(CLIENT_ATTRIBUTE, OWNER)
+        .contentType(MediaType.APPLICATION_JSON)
         .content(mapper.writerWithDefaultPrettyPrinter().writeValueAsBytes(body)))
         .andExpect(status().is(expected.value()));
     assertEquals(expected == HttpStatus.OK ? 1 : 0,

@@ -1,5 +1,7 @@
 package com.strata;
 
+import static com.strata.TestClients.OWNER;
+
 import com.strata.model.AcceptanceStatus;
 import com.strata.model.Analysis;
 import com.strata.model.AnalysisStatus;
@@ -44,6 +46,7 @@ public final class ConflictFixtures {
   private static void analysis(InMemoryStore store, String id, AnalysisStatus status) {
     Analysis analysis = new Analysis();
     analysis.setAnalysisId(id);
+    analysis.setOwnerClientId(OWNER);
     analysis.setRequestId("request-" + id);
     analysis.setTopic("Software change review");
     analysis.setMinimumEvidenceCount(2);

@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
-import com.strata.common.IdempotencyHelper;
+import com.strata.common.ReceiptTakenException;
 import com.strata.common.Timestamps;
 import com.strata.dto.SubmitEvidenceRequest;
 import com.strata.dto.SubmitEvidenceResponse;
@@ -15,11 +15,18 @@ import com.strata.model.Evidence;
 import com.strata.store.StrataStore;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Business logic for Submit Evidence. AI-generated (Codex). */
+/**
+ * Business logic for Submit Evidence. AI-generated (Codex). W2 receipts and analysis locking
+ * AI-assisted (Claude Code); see docs/ai-usage/tushar-mittal.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
+ */
 @Service
 public class EvidenceService {
 
@@ -29,9 +36,11 @@ public class EvidenceService {
   private static final int MAX_EVIDENCE_TYPE_LENGTH = 64;
   private static final int MAX_METADATA_BYTES = 8192;
 
+  /** Operation name under which Submit Evidence keeps its idempotency receipts. */
+  static final String OPERATION = "submit-evidence";
+
   private final StrataStore store;
   private final ObjectMapper objectMapper;
-  private final IdempotencyHelper<Evidence> requests = new IdempotencyHelper<>();
 
   /** Creates a service that stores evidence in {@code store} using a private mapper copy. */
   public EvidenceService(StrataStore store, ObjectMapper objectMapper) {
@@ -41,43 +50,67 @@ public class EvidenceService {
   }
 
   /**
-   * Validates and stores evidence. Serializes submissions so different request IDs cannot
-   * simultaneously insert identical evidence. Failed requests never reserve a request ID.
+   * Validates and stores evidence. The status check, the duplicate check and the save run as one
+   * unit under the analysis lock, so evidence cannot slip in after consensus starts (L5) and two
+   * request IDs cannot both insert identical evidence. Failed requests never reserve a request ID.
    */
-  public SubmitEvidenceResponse submitEvidence(String analysisId, SubmitEvidenceRequest request) {
-    synchronized (this) {
-      String targetId = requiredText(analysisId, "analysisId", MAX_ID_LENGTH);
-      if (request == null) {
-        throw badRequest("Request body is required");
-      }
-      Evidence candidate = normalize(targetId, request);
-      Evidence existing = requests.find(candidate.getRequestId()).orElse(null);
-      if (existing != null) {
-        if (!sameSubmission(existing, candidate)) {
-          throw conflict("requestId has already been used with incompatible parameters");
-        }
-        // A successful retry remains valid after the analysis stops accepting new evidence.
-        return receipt(existing);
-      }
-
-      Analysis analysis = store.findAnalysis(targetId).orElseThrow(
-          () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis does not exist"));
-      if (analysis.getStatus() != AnalysisStatus.OPEN) {
-        throw conflict("Analysis is no longer accepting evidence");
-      }
-      for (Evidence item : store.findEvidenceByAnalysis(targetId)) {
-        if (sameSubmission(item, candidate)) {
-          throw conflict("Exact evidence submission already exists; retry its original requestId");
-        }
-      }
-      Evidence saved = requests.getOrCreate(candidate.getRequestId(), () -> {
-        candidate.setEvidenceId(store.newId("ev"));
-        candidate.setSubmittedAt(Timestamps.now());
-        candidate.setAcceptanceStatus(AcceptanceStatus.ACCEPTED);
-        return store.saveEvidence(candidate);
-      });
-      return receipt(saved);
+  public SubmitEvidenceResponse submitEvidence(
+      String clientId, String analysisId, SubmitEvidenceRequest request) {
+    String targetId = requiredText(analysisId, "analysisId", MAX_ID_LENGTH);
+    if (request == null) {
+      throw badRequest("Request body is required");
     }
+    Evidence candidate = normalize(targetId, request);
+    try {
+      return store.inAnalysisTransaction(
+          targetId, () -> submitLocked(clientId, targetId, candidate));
+    } catch (ReceiptTakenException lostRace) {
+      // The same requestId committed first for another analysis: answer from that record.
+      return replay(
+          recordedEvidence(clientId, candidate.getRequestId()).orElseThrow(), candidate);
+    }
+  }
+
+  private SubmitEvidenceResponse submitLocked(
+      String clientId, String targetId, Evidence candidate) {
+    Evidence recorded = recordedEvidence(clientId, candidate.getRequestId()).orElse(null);
+    if (recorded != null) {
+      // A successful retry remains valid after the analysis stops accepting new evidence.
+      return replay(recorded, candidate);
+    }
+    // Another client's analysis answers exactly like an unknown one.
+    Analysis analysis = store.findAnalysis(targetId)
+        .filter(found -> found.isOwnedBy(clientId))
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis does not exist"));
+    if (analysis.getStatus() != AnalysisStatus.OPEN) {
+      throw conflict("Analysis is no longer accepting evidence");
+    }
+    for (Evidence item : store.findEvidenceByAnalysis(targetId)) {
+      if (sameSubmission(item, candidate)) {
+        throw conflict("Exact evidence submission already exists; retry its original requestId");
+      }
+    }
+    candidate.setEvidenceId(store.newId("ev"));
+    candidate.setSubmittedAt(Timestamps.now());
+    candidate.setAcceptanceStatus(AcceptanceStatus.ACCEPTED);
+    // Claim the receipt before saving, so a lost race leaves no evidence behind in any store.
+    if (!store.saveReceipt(
+        clientId, OPERATION, candidate.getRequestId(), candidate.getEvidenceId())) {
+      throw new ReceiptTakenException(candidate.getRequestId());
+    }
+    return receipt(store.saveEvidence(candidate));
+  }
+
+  private SubmitEvidenceResponse replay(Evidence recorded, Evidence candidate) {
+    if (!sameSubmission(recorded, candidate)) {
+      throw conflict("requestId has already been used with incompatible parameters");
+    }
+    return receipt(recorded);
+  }
+
+  private Optional<Evidence> recordedEvidence(String clientId, String requestId) {
+    return store.findReceipt(clientId, OPERATION, requestId).flatMap(store::findEvidence);
   }
 
   private Evidence normalize(String analysisId, SubmitEvidenceRequest request) {
