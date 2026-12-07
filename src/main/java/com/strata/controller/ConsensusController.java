@@ -10,7 +10,12 @@ import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** HTTP endpoint for Compute Consensus. */
+/**
+ * HTTP endpoint for Compute Consensus.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
+ */
 @RestController
 @RequestMapping("/analyses")
 public class ConsensusController {

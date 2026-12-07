@@ -9,19 +9,24 @@ iteration 2.
 
 | Tool | Source / version | Total tokens (input + output) | How measured |
 | --- | --- | --- | --- |
-| Claude Code (CLI) | claude.ai/code; `claude-sonnet-5-5` | 207.9k (15.3k input + 192.6k output) | `/cost`, 2026-12-02 |
-| Claude Code (CLI), background tasks | `claude-haiku-5-5` | 8.9k (8.9k input + 19 output) | `/cost`, 2026-12-02 |
-| **Total** | | **about 216.8k** | |
+| Claude Code (CLI) | claude.ai/code; `claude-sonnet-5-5` | 392.2k (22.3k input + 369.9k output) | `/cost`, 2026-12-07 |
+| Claude Code (CLI), background tasks | `claude-haiku-5-5` | 8.9k (8.9k input + 19 output) | `/cost`, 2026-12-07 |
+| **Total** | | **about 401.1k** | |
+
+Earlier measurement, kept for reference: on 2026-12-02 `/cost` showed 207.9k input + output
+tokens on Sonnet 5.5 (15.3k input + 192.6k output) and 8.9k on Haiku 5.5, about 216.8k in total.
 
 Other numbers from the same `/cost` output, which are not part of the input + output total:
-37.2M cache-read tokens and 607.9k cache-write tokens (the long conversation is re-read from the
-prompt cache on each request; 98% of input tokens came from cache). Estimated cost $8.11, 151
-requests, 29m 31s of API time over a wall-clock span of 13 days 7 hours (one long session,
-2026-11-19 to 2026-12-02). `/cost` counts this computer only.
+85.0M cache-read tokens and 1.3M cache-write tokens (the long conversation is re-read from the
+prompt cache on each request; 98% of input tokens came from cache). Estimated cost $17.36, 319
+requests, 55m 46s of API time over a wall-clock span of 18 days 7 hours (one long session,
+2026-11-19 to 2026-12-07). `/cost` counts this computer only.
 
 Human review: every change was read by me before the commit. I ran `mvn clean verify` on the L1,
-L2 and L3 changes myself. For #34 the AI ran it first and I re-ran it. Each change went through
-a pull request with a named reviewer.
+L2 and L3 changes myself. For #34 and #35 the AI ran it first and I re-ran it. For the review of
+Tushar's PRs #88 and #89 the AI ran them against a real Postgres through Docker on my machine and I
+used the results in my review comments. Each change went through a pull request with a named
+reviewer.
 
 ## Sessions
 
@@ -37,10 +42,17 @@ above covers all of them.
 | 2026-12-01 | Claude Code | L3: 409 when a Finalize `requestId` is reused for a different request | `FinalDecision.java`, `DecisionService.java`, `DecisionServiceTest.java`, `README.md` (PR #63) | in total above | "pick option A. let's do the change for L3" |
 | 2026-12-01 | Claude Code | #34 design note and implementation: `POST /clients`, bearer-token filter | `docs/design/0001-client-identity.md`, `auth/`, `model/Client.java`, `dto/`, `store/Client*`, `service/ClientService.java`, `controller/ClientController.java`, tests, `README.md` (PR #64) | in total above | "yes, draft the #34 design note as a file"; "implement this branch and give me the pr" |
 | 2026-12-02 | Claude Code | Reviewed Tushar's merge of `main` into the L2 branch; partition docs for Create Analysis and Finalize Decision (#41, part A) | `docs/partitions/api/*.md` (PR #65) | in total above | "check if he did the right job"; "yes, draft PR A for the partition docs" |
+| 2026-12-02 | Claude Code | AI usage log (this file) | `docs/ai-usage/siri-du.md` (PR #66) | in total above | "draft it"; "usage. add these details." |
+| 2026-12-07 | Claude Code | Answered reviewer feedback on #65: row M6 was wrong (`1.5` is accepted and stored as 1, not rejected); ran it to confirm and added request-binding tests | `docs/partitions/api/create-analysis.md`, `AnalysisControllerTest.java` (PR #65) | in total above | "改 #65（Owin 要求修改）" |
+| 2026-12-07 | Claude Code | Reviewed Tushar's persistence stack #85 to #89: read the diffs, ran each build with Docker against a real Postgres 16. Found that the 39 Postgres tests are skipped in GitHub CI (Docker API version too old for Testcontainers) and that #35 needed two seeded clients in the test database | review comments only | in total above | "let's review 88 and 89"; "告诉我哪些是可以直接点 approve and merge" |
+| 2026-12-07 | Claude Code | Re-landed the Flyway migration on `main` after #86 was merged into a stacked branch by mistake (cherry-pick, diff compared with #86) | `V1__create_tables.sql`, `docker-compose.yml`, `pom.xml`, `README.md` (PR #90) | in total above | "确认方案 A" |
+| 2026-12-07 | Claude Code | #35: design note, then per-client request ids and private analyses; adapted Tushar's Postgres tests to the new signatures | `docs/design/0002-per-client-scoping.md`, five services and controllers, `Analysis`, `StrataStore` and both stores, `TestClients.java`, `ClientScopingServiceTest.java`, `ClientScopingApiTest.java`, README (PR #93) | in total above | "开始35"; "push" |
+| 2026-12-07 | Claude Code | AI markers on the classes changed for #35, and this update of the log | class Javadocs, `docs/ai-usage/siri-du.md` | in total above | "补充 ai usage log" |
 
 ## Code marked as AI-generated
 
-Markers are in the PR branches listed; files appear on `main` as each PR merges.
+Markers are in the PR listed; files are on `main` once that PR has merged (#61, #63, #64, #66,
+#90 and #93 are merged; #65 and this PR are not yet).
 
 | File | Marker | PR |
 | --- | --- | --- |
@@ -51,6 +63,11 @@ Markers are in the PR branches listed; files appear on `main` as each PR merges.
 | `ClientServiceTest`, `InMemoryClientStoreTest`, `ClientControllerTest`, `TokenAuthFilterTest`, `ClientAuthIntegrationTest` | `AI-generated (Claude Code)` in the class comment | #64 |
 | `docs/design/0001-client-identity.md`, `docs/partitions/api/*.md` | drafted by Claude Code, checked by me | #64, #65 |
 | `AnalysisService.java`, `DecisionService.java` (iteration 1) | `AI-assisted; see docs/m2-ai-usage.md` | already on `main` |
+| `docs/design/0002-per-client-scoping.md` | drafted by Claude Code, checked by me | #93 |
+| `src/test/java/com/strata/service/ClientScopingServiceTest.java`, `src/test/java/com/strata/api/ClientScopingApiTest.java`, `src/test/java/com/strata/TestClients.java` | `AI-generated (Claude Code)` in the class comment | #93 |
+| `src/test/java/com/strata/controller/AnalysisControllerTest.java` | `AI-generated (Claude Code)` in the class comment | #65 |
+| the five services, five controllers, `Analysis`, `StrataStore`, `InMemoryStore`, `JdbcStrataStore` | `W3 per-client ownership and request ids (#35) AI-assisted (Claude Code)` in the class Javadoc | this PR (the code itself is in #93) |
+| `StrataStoreContract.receiptsOfDifferentClientsAreIndependent` | `// AI-generated (Claude Code)` comment | #93 |
 
 ## What the AI got wrong, and how I caught it
 
@@ -60,3 +77,13 @@ Markers are in the PR branches listed; files appear on `main` as each PR merges.
 - Checkstyle rejected test names with two capital letters in a row; renamed twice.
 - A partition row claimed a null-description test that did not exist; found by re-reading the
   test helper before opening PR #65.
+- Row M6 of the same document said `1.5` returns 400. Owin's review caught it; running the call
+  showed 201 and the value stored as 1.
+- The AI warned that merging a stacked PR whose base is not `main` does not reach `main`, but I
+  still merged #86 into the old branch. The migration was missing from `main` until the AI
+  re-landed it in #90.
+- GitHub CI showed #88 as green, but its 39 Postgres tests were skipped. The AI read the CI log
+  and found the Docker API error; the same tests passed when run locally with Docker.
+- The first version of #35 broke Tushar's Postgres tests through a foreign key on the owner. The
+  AI found it only by running those tests against a real Postgres; the fix seeds the two test
+  clients.

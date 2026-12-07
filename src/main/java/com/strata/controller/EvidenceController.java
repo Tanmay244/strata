@@ -12,7 +12,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** HTTP endpoint for Submit Evidence. AI-assisted implementation. */
+/**
+ * HTTP endpoint for Submit Evidence. AI-assisted implementation.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
+ */
 @RestController
 @RequestMapping("/analyses")
 public class EvidenceController {

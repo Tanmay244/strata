@@ -18,6 +18,9 @@ import java.util.function.Supplier;
  * may be fresh copies, so a service that changes a record must save it again.
  *
  * <p>AI-assisted (Claude Code); see docs/ai-usage/tushar-mittal.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
  */
 public interface StrataStore {
 

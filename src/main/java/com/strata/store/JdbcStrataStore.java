@@ -39,6 +39,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Receipts live in {@code idempotency_receipts} and survive restarts (L11).
  *
  * <p>AI-assisted (Claude Code); see docs/ai-usage/tushar-mittal.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
  */
 @Component
 @ConditionalOnProperty(name = "strata.store", havingValue = "postgres")

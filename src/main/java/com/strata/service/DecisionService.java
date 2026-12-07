@@ -25,6 +25,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>AI-assisted; see docs/m2-ai-usage.md. W2 receipts and analysis locking AI-assisted (Claude
  * Code); see docs/ai-usage/tushar-mittal.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
  */
 @Service
 public class DecisionService {
