@@ -4,6 +4,7 @@ import com.strata.common.ConflictException;
 import com.strata.common.IdempotencyHelper;
 import com.strata.common.InvalidRequestException;
 import com.strata.common.ResourceNotFoundException;
+import com.strata.common.Timestamps;
 import com.strata.common.UnprocessableException;
 import com.strata.dto.FinalizeDecisionRequest;
 import com.strata.dto.FinalizeDecisionResponse;
@@ -13,8 +14,7 @@ import com.strata.model.AnalysisStatus;
 import com.strata.model.ConsensusResult;
 import com.strata.model.Evidence;
 import com.strata.model.FinalDecision;
-import com.strata.store.InMemoryStore;
-import java.time.Instant;
+import com.strata.store.StrataStore;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -28,10 +28,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class DecisionService {
 
-  private final InMemoryStore store;
+  private final StrataStore store;
   private final IdempotencyHelper<FinalDecision> idempotency = new IdempotencyHelper<>();
 
-  public DecisionService(InMemoryStore store) {
+  public DecisionService(StrataStore store) {
     this.store = store;
   }
 
@@ -117,7 +117,7 @@ public class DecisionService {
     decision.setMinimumConfidenceThreshold(request.getMinimumConfidenceThreshold());
     decision.setConfidenceScore(consensus.getConsensusConfidenceScore());
     decision.setSupportingEvidenceIds(acceptedEvidenceIds(analysis.getAnalysisId()));
-    decision.setFinalizedAt(Instant.now());
+    decision.setFinalizedAt(Timestamps.now());
     store.saveDecision(decision);
 
     analysis.setStatus(AnalysisStatus.FINALIZED);

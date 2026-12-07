@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
  * <p>AI-assisted; see docs/design/0001-client-identity.md.
  */
 @Component
+@ConditionalOnProperty(name = "strata.store", havingValue = "memory", matchIfMissing = true)
 public class InMemoryClientStore implements ClientStore {
 
   private final Map<String, Client> clientsByTokenHash = new ConcurrentHashMap<>();
