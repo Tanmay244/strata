@@ -104,7 +104,7 @@ available.
 | Create analysis | `POST /analyses` | JSON: required `requestId`, `topic`; optional `description`, `minimumEvidenceCount` (default `1`, minimum `1`) | `201` new analysis or `200` replay; `analysisId`, `status`, `createdAt`, `minimumEvidenceCount` | `400` invalid or missing fields, `409` same `requestId` with different fields |
 | Submit evidence | `POST /analyses/{analysisId}/evidence` | JSON: required `requestId`, `sourceId`, `claim`, `confidenceScore`, `evidenceType`; optional object `metadata` | `200`; `evidenceId`, `normalizedConfidenceScore`, `submittedAt`, `acceptanceStatus` | `400` invalid input, `404` unknown analysis, `409` closed analysis, conflicting retry or duplicate |
 | Detect conflicts | `GET /analyses/{analysisId}/conflicts` | Optional query `conflictThreshold` (default `0.6`, plain decimal in `[0, 1]`) | `200`; `conflictingSourcePairs`, `conflictSeverityScores`, `conflictingClaims` | `400` invalid threshold, `404` unknown analysis, `409` fewer than two accepted evidence records |
-| Compute consensus | `POST /analyses/{analysisId}/consensus` | No body | `200`; `consensusResultId`, `consensusClaim`, `consensusConfidenceScore`, `evidenceCount` | `400` invalid analysis ID, `404` unknown analysis, `409` insufficient evidence, finalized analysis or invalid stored evidence |
+| Compute consensus | `POST /analyses/{analysisId}/consensus` | No body | `200`; `consensusResultId`, `consensusClaim`, `consensusConfidenceScore`, `evidenceCount` | `400` invalid analysis ID, `404` unknown analysis, `409` insufficient evidence, finalized analysis, invalid stored evidence or all accepted evidence having confidence `0` |
 | Finalize decision | `POST /analyses/{analysisId}/decision` | JSON: required `requestId`, `consensusResultId`; optional `minimumConfidenceThreshold` in `[0, 1]` | `200`; `decisionId`, `finalDecision`, `confidenceScore`, `analysisStatus`, `supportingEvidenceIds` | `400` invalid input, `404` unknown analysis, `409` already finalized or replay does not match, `422` missing/mismatched consensus or confidence below threshold |
 
 Every endpoint except `POST /clients` requires `Authorization: Bearer <token>`. Authentication
@@ -121,10 +121,13 @@ errors return `500`.
 ## Proposal changes and current boundaries
 
 The proposal does not prescribe a conflict-scoring formula or the insufficient-evidence status.
-Detect Conflicts therefore uses a deterministic pairwise rule: different normalized claims score
-by their average confidence, matching claims by their confidence gap, and the larger value is the
-pair severity. Reports require at least two accepted records (`409` otherwise). This provides
-repeatable, testable output without attempting to interpret the meaning of arbitrary prose.
+Detect Conflicts therefore uses a deterministic pairwise rule. For every pair, severity is the
+maximum of claim disagreement and the absolute confidence gap. Disagreement is the average
+confidence when normalized claims differ, and zero when they match. For example, different claims
+with confidence scores `1.0` and `0.1` have disagreement `0.55`, confidence gap `0.9`, and severity
+`0.9`; they are reported at threshold `0.8`. Reports require at least two accepted records (`409`
+otherwise). This provides repeatable, testable output without attempting to interpret the meaning
+of arbitrary prose.
 
 The service currently uses in-memory stores; restarting it clears analyses, evidence, decisions,
 consensus results, and clients. Persistent storage is tracked in issues #29-32. Deployment
@@ -161,8 +164,9 @@ every request by its token. Ownership of analyses and per-client `requestId` sco
 later change (#35). Registration is open and has no rate limit, tokens do not expire, and clients
 are lost on restart until persistence lands. Design note: `docs/design/0001-client-identity.md`.
 
-The `curl` examples in the rest of this README omit the `Authorization` header for brevity; add it
-to each call. The Postman collections and fixture launchers do not send a token yet and need a
+The end-to-end walkthrough below includes authentication on every protected request. The later
+endpoint-specific `curl` examples omit the `Authorization` header for brevity; add it to each
+protected call. The Postman collections and fixture launchers do not send a token yet and need a
 `{{token}}` variable.
 
 ## Idempotency
@@ -174,11 +178,23 @@ operation: `getOrCreate(requestId, () -> newRecord)` returns the existing record
 ## End-to-end usage walkthrough
 
 Operations must be called in this order for a complete run. Start the service with
-`mvn spring-boot:run`, then execute the steps below in sequence.
+`mvn spring-boot:run`, register a client, then execute the steps below in sequence. Replace
+`<TOKEN>` with the token returned by registration; all following endpoints require it.
+
+**Before you begin — register a client**
+```bash
+curl -s -X POST http://localhost:8080/clients \
+  -H "Content-Type: application/json" \
+  -d '{"name":"demo-client"}'
+# → 201 {"clientId":"cli-1","name":"demo-client","token":"<TOKEN>","createdAt":"..."}
+
+export STRATA_TOKEN="<TOKEN>"
+```
 
 **Step 1 — Create an analysis**
 ```bash
 curl -s -X POST http://localhost:8080/analyses \
+  -H "Authorization: Bearer $STRATA_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"requestId":"demo-1","topic":"Deploy v2.0?","minimumEvidenceCount":2}'
 # → 201 {"analysisId":"<AID>","status":"OPEN",...}
@@ -188,10 +204,12 @@ Save `<AID>` for the following steps.
 **Step 2 — Submit evidence (repeat for each source)**
 ```bash
 curl -s -X POST http://localhost:8080/analyses/<AID>/evidence \
+  -H "Authorization: Bearer $STRATA_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"requestId":"ev-1","sourceId":"agent-a","claim":"APPROVE","confidenceScore":0.9,"evidenceType":"review"}'
 
 curl -s -X POST http://localhost:8080/analyses/<AID>/evidence \
+  -H "Authorization: Bearer $STRATA_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"requestId":"ev-2","sourceId":"agent-b","claim":"APPROVE","confidenceScore":0.7,"evidenceType":"review"}'
 ```
@@ -199,14 +217,16 @@ Both return `200` with `acceptanceStatus: "ACCEPTED"`. Submit at least `minimumE
 
 **Step 3 — Detect conflicts (optional read)**
 ```bash
-curl -s "http://localhost:8080/analyses/<AID>/conflicts?conflictThreshold=0.5"
+curl -s "http://localhost:8080/analyses/<AID>/conflicts?conflictThreshold=0.5" \
+  -H "Authorization: Bearer $STRATA_TOKEN"
 # → 200 {"conflictingSourcePairs":[],...}  (no conflicts — both claim APPROVE)
 ```
 This is read-only and does not change any status.
 
 **Step 4 — Compute consensus**
 ```bash
-curl -s -X POST http://localhost:8080/analyses/<AID>/consensus
+curl -s -X POST http://localhost:8080/analyses/<AID>/consensus \
+  -H "Authorization: Bearer $STRATA_TOKEN"
 # → 200 {"consensusResultId":"<CID>","consensusClaim":"APPROVE","consensusConfidenceScore":0.8,...}
 ```
 
@@ -218,6 +238,7 @@ source confidence of `0.8`.
 **Step 5 — Finalize decision**
 ```bash
 curl -s -X POST http://localhost:8080/analyses/<AID>/decision \
+  -H "Authorization: Bearer $STRATA_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"requestId":"dec-1","consensusResultId":"<CID>","minimumConfidenceThreshold":0.5}'
 # → 200 {"decisionId":"...","analysisStatus":"FINALIZED","finalDecision":"APPROVE",...}
@@ -565,7 +586,7 @@ curl -s -X POST http://localhost:8080/analyses/ana-done/consensus
 |---|---|
 | 200 | Consensus computed (or existing result returned) |
 | 404 | Analysis does not exist |
-| 409 | Fewer than `minimumEvidenceCount` accepted evidence records, or analysis is already `FINALIZED`, or evidence has invalid data |
+| 409 | Fewer than `minimumEvidenceCount` accepted evidence records, no positive confidence weight (for example all accepted evidence has confidence `0`), analysis is already `FINALIZED`, or evidence has invalid data |
 
 See the [Compute Consensus partitions](docs/partitions/api/compute-consensus.md) and
 [ConsensusService partitions](docs/partitions/units/ConsensusService.md) for the boundary and
