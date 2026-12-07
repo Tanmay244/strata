@@ -192,7 +192,8 @@ The analysis is now `FINALIZED`. Submitting new evidence or re-computing consens
 
 `POST /analyses` takes `requestId` and `topic` (required) plus `description` and
 `minimumEvidenceCount` (optional, at least 1, default 1). It returns `201 Created`, or `200 OK` with the
-original record when the same `requestId` is sent again.
+original record when the same `requestId` is sent again with the same body. The same
+`requestId` with a different body returns `409`.
 
 ```bash
 # Good: create a new analysis
@@ -206,6 +207,11 @@ curl -s -X POST http://localhost:8080/analyses \
   -H "Content-Type: application/json" \
   -d '{"requestId":"req-1","topic":"Should we deploy v2.0?","minimumEvidenceCount":2}'
 # → 200 (same body)
+
+# Bad: same requestId (req-1) but a different topic → 409
+curl -s -X POST http://localhost:8080/analyses \
+  -H "Content-Type: application/json" \
+  -d '{"requestId":"req-1","topic":"A different topic","minimumEvidenceCount":2}'
 
 # Bad: missing topic → 400
 curl -s -X POST http://localhost:8080/analyses \
@@ -253,7 +259,7 @@ Errors are returned as `{"error": "<message>"}`:
 |---|---|
 | 400 | Missing or invalid field (`requestId`, `topic`, `consensusResultId`, `minimumEvidenceCount` less than 1, threshold outside 0 to 1) |
 | 404 | Analysis does not exist |
-| 409 | Analysis is already `FINALIZED` |
+| 409    | Analysis is already `FINALIZED`, or Create Analysis `requestId` reused with a different body |
 | 422 | No consensus for the analysis, `consensusResultId` mismatch, or confidence below the threshold |
 ## Submit Evidence (M3)
 
