@@ -29,6 +29,10 @@ After `mvn clean verify`:
 - **Checkstyle report:** `target/checkstyle-result.xml`
   (build fails on any violation; must be clean to proceed)
 
+On every pull request, the **Unit, class, integration and API tests + coverage** check runs
+`mvn verify`. The API boundary suite runs against a local HTTP server in that job, and its
+Surefire report is included in the `test-and-coverage-reports` artifact.
+
 ## Project layout
 
 ```
