@@ -38,7 +38,7 @@ the container stops.
 
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
-  (current: **84.8% branch**, 134/158 branches — minimum enforced is 55%)
+  (current: **90.09% branch**, 200/222 branches — minimum enforced is 80%)
 - **Checkstyle report:** `target/checkstyle-result.xml`
   (build fails on any violation; must be clean to proceed)
 
@@ -78,6 +78,8 @@ M4 (Detect Conflicts), and M5 (Compute Consensus).
 | Finalize Decision | `POST /analyses/{analysisId}/decision` | M2 |
 
 ## Authentication and client identity
+
+The [reviewer CLI](client/README.md) can register a client and submit evidence from a JSON file.
 
 Every endpoint except `POST /clients` needs `Authorization: Bearer <token>`. A missing, malformed
 or unknown token returns `401` with `{"error":"Missing or invalid token"}` and the header
@@ -186,7 +188,8 @@ The analysis is now `FINALIZED`. Submitting new evidence or re-computing consens
 
 `POST /analyses` takes `requestId` and `topic` (required) plus `description` and
 `minimumEvidenceCount` (optional, at least 1, default 1). It returns `201 Created`, or `200 OK` with the
-original record when the same `requestId` is sent again.
+original record when the same `requestId` is sent again with the same body. The same
+`requestId` with a different body returns `409`.
 
 ```bash
 # Good: create a new analysis
@@ -200,6 +203,11 @@ curl -s -X POST http://localhost:8080/analyses \
   -H "Content-Type: application/json" \
   -d '{"requestId":"req-1","topic":"Should we deploy v2.0?","minimumEvidenceCount":2}'
 # → 200 (same body)
+
+# Bad: same requestId (req-1) but a different topic → 409
+curl -s -X POST http://localhost:8080/analyses \
+  -H "Content-Type: application/json" \
+  -d '{"requestId":"req-1","topic":"A different topic","minimumEvidenceCount":2}'
 
 # Bad: missing topic → 400
 curl -s -X POST http://localhost:8080/analyses \
@@ -215,8 +223,9 @@ curl -s -X POST http://localhost:8080/analyses \
 `POST /analyses/{analysisId}/decision` takes `requestId` and `consensusResultId` (required) plus
 `minimumConfidenceThreshold` (optional, 0 to 1; no check when omitted). The `consensusResultId`
 must equal the id of the consensus stored for that analysis. `supportingEvidenceIds` lists only
-evidence whose `acceptanceStatus` is `ACCEPTED`. A repeated `requestId` returns the original
-decision.
+evidence whose `acceptanceStatus` is `ACCEPTED`. A repeated `requestId` with the same analysis,
+`consensusResultId` and `minimumConfidenceThreshold` returns the original decision; if any of
+these differ, it returns `409`.
 
 ```bash
 # Good: finalize after consensus computed (replace IDs with real ones)
@@ -224,6 +233,11 @@ curl -s -X POST http://localhost:8080/analyses/ana-1/decision \
   -H "Content-Type: application/json" \
   -d '{"requestId":"dec-1","consensusResultId":"con-1","minimumConfidenceThreshold":0.5}'
 # → 200 {"decisionId":"...","finalDecision":"APPROVE","confidenceScore":0.8,...}
+
+# Bad: reuse requestId dec-1 for a different analysis → 409 (not the old decision)
+curl -s -X POST http://localhost:8080/analyses/ana-2/decision \
+  -H "Content-Type: application/json" \
+  -d '{"requestId":"dec-1","consensusResultId":"con-2"}'
 
 # Bad: unknown analysisId → 404
 curl -s -X POST http://localhost:8080/analyses/does-not-exist/decision \
@@ -247,8 +261,11 @@ Errors are returned as `{"error": "<message>"}`:
 |---|---|
 | 400 | Missing or invalid field (`requestId`, `topic`, `consensusResultId`, `minimumEvidenceCount` less than 1, threshold outside 0 to 1) |
 | 404 | Analysis does not exist |
-| 409 | Analysis is already `FINALIZED` |
+| 409    | Analysis is already `FINALIZED`, or Create Analysis `requestId` reused with a different body |
 | 422 | No consensus for the analysis, `consensusResultId` mismatch, or confidence below the threshold |
+Finalize Decision also returns `409` when a `requestId` is reused with a different analysis,
+`consensusResultId` or threshold.
+
 ## Submit Evidence (M3)
 
 `POST /analyses/{analysisId}/evidence` takes `analysisId` in the path and a JSON body:
@@ -357,8 +374,9 @@ M3 AI assistance and third-party code notes: [docs/m3-ai-usage.md](docs/m3-ai-us
 ## Detect Conflicts (M4)
 
 `GET /analyses/{analysisId}/conflicts` reads accepted evidence for an existing analysis.
-The optional `conflictThreshold` must be finite and in `[0, 1]`; omission uses `0.6`.
-An explicitly empty value is invalid. No request body or `requestId` is needed.
+The optional `conflictThreshold` must be a plain decimal in `[0, 1]`; omission uses `0.6`.
+Empty values, whitespace, exponents, hexadecimal notation, and type suffixes are invalid.
+No request body or `requestId` is needed.
 At least two **accepted** records are required. OPEN, READY, and FINALIZED analyses can
 all be inspected. Rejected records and evidence belonging to other analyses are excluded.
 
@@ -367,7 +385,8 @@ all be inspected. Rejected records and evidence belonging to other analyses are 
 The proposal leaves the exact algorithm open. This initial, domain-neutral rule treats
 claims within an analysis as alternative categorical recommendations:
 
-1. Sort accepted records by `evidenceId` and compare each unordered pair once.
+1. Sort accepted records by numeric `evidenceId` suffix (`ev-2` before `ev-10`) and compare each
+   unordered pair once.
 2. Skip pairs whose `sourceId` values are equal.
 3. For comparison only, trim claims, collapse whitespace, and lowercase with `Locale.ROOT`.
    Return the original claims in the response.
@@ -404,7 +423,7 @@ they are not collapsed. No matches returns three empty arrays with HTTP 200.
 | Status | Meaning |
 |---|---|
 | `200` | Conflict report, possibly empty |
-| `400` | Invalid threshold: empty, nonnumeric, nonfinite, or outside `[0, 1]` |
+| `400` | Threshold is outside `[0, 1]` or fails the plain decimal format |
 | `404` | Analysis does not exist |
 | `409` | Fewer than two accepted evidence records |
 
@@ -422,6 +441,9 @@ curl "http://127.0.0.1:8081/analyses/m4-conflicts/conflicts?conflictThreshold=0.
 curl "http://127.0.0.1:8081/analyses/m4-conflicts/conflicts?conflictThreshold=2"
 # 400: invalid threshold; no state change
 ```
+
+M4 test cases are mapped in the [service partitions](docs/partitions/units/ConflictService.md)
+and [API partitions](docs/partitions/api/detect-conflicts.md).
 
 ## API tests and Postman workspace
 

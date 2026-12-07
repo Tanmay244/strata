@@ -14,7 +14,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
- * HTTP tests for POST /clients with the real service and store. AI-generated (Claude Code).
+ * MockMvc tests for {@code POST /clients} using the real {@link ClientService} and store.
+ *
+ * <p>Covers successful registration (201 + token) and validation failures (400). AI-assisted.
  */
 class ClientControllerTest {
 

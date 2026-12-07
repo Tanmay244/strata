@@ -1,10 +1,26 @@
 package com.strata.model;
 
+import java.math.BigInteger;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** A structured claim with a confidence score from one source. */
 public class Evidence {
+
+  private static final Pattern GENERATED_ID = Pattern.compile("ev-([0-9]+)");
+
+  /**
+   * Orders generated IDs by their sequence, other IDs by text, and missing IDs last.
+   * AI-assisted for L9.
+   */
+  public static final Comparator<Evidence> BY_ID = Comparator
+      .comparing(Evidence::idSequence, Comparator.nullsLast(Comparator.naturalOrder()))
+      .thenComparing(Evidence::getEvidenceId, Comparator.nullsLast(Comparator.naturalOrder()));
 
   private String evidenceId;
   private String analysisId;
@@ -17,6 +33,14 @@ public class Evidence {
   private Map<String, Object> metadata;
   private Instant submittedAt;
   private AcceptanceStatus acceptanceStatus;
+
+  private BigInteger idSequence() {
+    if (evidenceId == null) {
+      return null;
+    }
+    Matcher matcher = GENERATED_ID.matcher(evidenceId);
+    return matcher.matches() ? new BigInteger(matcher.group(1)) : null;
+  }
 
   /** Returns evidenceId. */
   public String getEvidenceId() {
@@ -98,14 +122,21 @@ public class Evidence {
     this.normalizedConfidenceScore = normalizedConfidenceScore;
   }
 
-  /** Returns metadata. */
+  /** Returns a copy of metadata. */
   public Map<String, Object> getMetadata() {
-    return metadata;
+    return copyMetadata(metadata);
   }
 
-  /** Sets metadata. */
+  /** Stores a copy of metadata. */
   public void setMetadata(Map<String, Object> metadata) {
-    this.metadata = metadata;
+    this.metadata = copyMetadata(metadata);
+  }
+
+  private static Map<String, Object> copyMetadata(Map<String, Object> value) {
+    if (value == null) {
+      return Map.of();
+    }
+    return Collections.unmodifiableMap(new LinkedHashMap<>(value));
   }
 
   /** Returns submittedAt. */

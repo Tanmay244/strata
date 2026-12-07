@@ -9,10 +9,10 @@ import com.strata.model.Evidence;
 import com.strata.store.InMemoryStore;
 import java.time.Instant;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ConsensusService {
 
+  private static final int MIN_POSITIVE_EVIDENCE_COUNT = 1;
+
   private final InMemoryStore store;
 
   public ConsensusService(InMemoryStore store) {
@@ -28,23 +30,25 @@ public class ConsensusService {
   }
 
   /** Computes and stores the highest-confidence compatible claim. */
-  public synchronized ComputeConsensusResponse computeConsensus(String analysisId) {
-    requireAnalysisId(analysisId);
-    Analysis analysis = findAnalysis(analysisId);
-    if (analysis.getStatus() == AnalysisStatus.FINALIZED) {
-      throw new ResponseStatusException(
-          HttpStatus.CONFLICT, "Finalized analysis cannot compute consensus");
+  public ComputeConsensusResponse computeConsensus(String analysisId) {
+    synchronized (this) {
+      requireAnalysisId(analysisId);
+      Analysis analysis = findAnalysis(analysisId);
+      if (analysis.getStatus() == AnalysisStatus.FINALIZED) {
+        throw new ResponseStatusException(
+            HttpStatus.CONFLICT, "Finalized analysis cannot compute consensus");
+      }
+      ConsensusResult existingResult = store.findConsensusByAnalysis(analysisId).orElse(null);
+      if (existingResult != null) {
+        return toResponse(existingResult);
+      }
+      List<Evidence> acceptedEvidence = findAcceptedEvidence(analysisId);
+      validateEvidenceCount(acceptedEvidence, analysis.getMinimumEvidenceCount());
+      ConsensusSelection selection = selectConsensus(acceptedEvidence);
+      ConsensusResult result = saveConsensus(analysisId, selection);
+      markReady(analysis, result);
+      return toResponse(result);
     }
-    ConsensusResult existingResult = store.findConsensusByAnalysis(analysisId).orElse(null);
-    if (existingResult != null) {
-      return toResponse(existingResult);
-    }
-    List<Evidence> acceptedEvidence = findAcceptedEvidence(analysisId);
-    validateEvidenceCount(acceptedEvidence, analysis.getMinimumEvidenceCount());
-    ConsensusSelection selection = selectConsensus(acceptedEvidence);
-    ConsensusResult result = saveConsensus(analysisId, selection);
-    markReady(analysis, result);
-    return toResponse(result);
   }
 
   private static void requireAnalysisId(String analysisId) {
@@ -62,13 +66,13 @@ public class ConsensusService {
   private List<Evidence> findAcceptedEvidence(String analysisId) {
     return store.findEvidenceByAnalysis(analysisId).stream()
         .filter(item -> item.getAcceptanceStatus() == AcceptanceStatus.ACCEPTED)
-        .sorted(Comparator.comparing(
-            Evidence::getEvidenceId, Comparator.nullsLast(Comparator.naturalOrder())))
+        // AI-assisted ordering for L9.
+        .sorted(Evidence.BY_ID)
         .toList();
   }
 
   private static void validateEvidenceCount(List<Evidence> evidence, int minimumEvidenceCount) {
-    if (minimumEvidenceCount < 1) {
+    if (minimumEvidenceCount < MIN_POSITIVE_EVIDENCE_COUNT) {
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "Analysis minimum evidence count must be positive");
     }
@@ -79,7 +83,7 @@ public class ConsensusService {
   }
 
   private static ConsensusSelection selectConsensus(List<Evidence> evidence) {
-    Map<String, ClaimGroup> groups = new LinkedHashMap<>();
+    Map<String, ClaimGroup> groups = new ConcurrentHashMap<>();
     double totalWeight = 0;
     for (Evidence item : evidence) {
       validateEvidence(item);
@@ -95,13 +99,13 @@ public class ConsensusService {
     }
 
     ClaimGroup winner = groups.values().stream()
-        .max(Comparator.comparingDouble(ClaimGroup::weight)
-            .thenComparing(ClaimGroup::claim, Comparator.reverseOrder()))
+        .max(Comparator.comparingDouble(ClaimGroup::totalWeight)
+            .thenComparing(ClaimGroup::claimText, Comparator.reverseOrder()))
         .orElseThrow();
-    double winningWeightShare = winner.weight() / totalWeight;
-    double averageWinningConfidence = winner.weight() / winner.evidenceCount();
+    double winningWeightShare = winner.totalWeight() / totalWeight;
+    double averageWinningConfidence = winner.totalWeight() / winner.memberCount();
     return new ConsensusSelection(
-        winner.claim(),
+        winner.claimText(),
         winningWeightShare * averageWinningConfidence,
         evidence.size());
   }
@@ -152,29 +156,29 @@ public class ConsensusService {
 
   private static final class ClaimGroup {
 
-    private final String claim;
-    private double weight;
-    private int evidenceCount;
+    private final String originalClaim;
+    private double weightSum;
+    private int membersAdded;
 
-    private ClaimGroup(String claim) {
-      this.claim = claim;
+    private ClaimGroup(String originalClaim) {
+      this.originalClaim = originalClaim;
     }
 
     private void add(double confidence) {
-      weight += confidence;
-      evidenceCount++;
+      weightSum += confidence;
+      membersAdded++;
     }
 
-    private String claim() {
-      return claim;
+    private String claimText() {
+      return originalClaim;
     }
 
-    private double weight() {
-      return weight;
+    private double totalWeight() {
+      return weightSum;
     }
 
-    private int evidenceCount() {
-      return evidenceCount;
+    private int memberCount() {
+      return membersAdded;
     }
   }
 }
