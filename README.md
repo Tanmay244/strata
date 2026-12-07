@@ -66,6 +66,8 @@ M4 (Detect Conflicts), and M5 (Compute Consensus).
 
 ## Authentication and client identity
 
+The [reviewer CLI](client/README.md) can register a client and submit evidence from a JSON file.
+
 Every endpoint except `POST /clients` needs `Authorization: Bearer <token>`. A missing, malformed
 or unknown token returns `401` with `{"error":"Missing or invalid token"}` and the header
 `WWW-Authenticate: Bearer`. The token check runs before all other validation.
