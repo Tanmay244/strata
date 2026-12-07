@@ -164,8 +164,8 @@ of arbitrary prose.
 The service defaults to in-memory stores; restarting it clears analyses, evidence, decisions,
 consensus results, and clients. Store interfaces and PostgreSQL JDBC implementations have landed
 under issue #29, Flyway schema migrations under #30, and durable idempotency and atomic
-transitions under #31. Real-database integration tests (#32) remain follow-up work, and the
-default setup still provides no durable data. Deployment workflow, Terraform, and runbook scaffolding are available, but a
+transitions under #31, and real-database integration tests under #32. The default setup still
+provides no durable data; use the `postgres` profile for that. Deployment workflow, Terraform, and runbook scaffolding are available, but a
 working Cloud Run deployment still depends on completing persistence, issue #49, and authorized
 GCP setup. No verified public service URL is available yet.
 
@@ -598,6 +598,7 @@ below.
 |---|---|
 | Class (`StrataStoreContract`, run by `InMemoryStoreContractTest`) | Every store saves and reads each record type, replaces records, keeps idempotency receipts per operation, refuses a second receipt for the same request, and purges old receipts. |
 | Class (`ReceiptRaceTest`, `InMemoryAtomicTransitionsTest`) | A request that loses a receipt race is answered from the winner's record; concurrent creates, evidence racing consensus, and concurrent finalizes give only outcomes a serial order allows (L5). |
+| External integration (`PostgresStoreContractTest`, `PostgresTransactionTest`, `PostgresAtomicTransitionsTest`, `PostgresApplicationTest`, ...) | The same store and concurrency contracts against a real Postgres 16 (Testcontainers in CI, or `STRATA_TEST_POSTGRES_URL`), plus rollback, row locks, schema constraints and the full app on the `postgres` profile. Skipped when no database or Docker is available. See [docs/testing/external-integration.md](docs/testing/external-integration.md). |
 | Class (`InMemoryStoreTest`) | S1 saves and reads each record type, then verifies that reset clears them all and restarts ID allocation. |
 | Internal integration (`AnalysisWorkflowIntegrationTest`) | W1 passes submitted evidence through conflict detection, consensus, and finalization. W2 checks that replaying a submission or submitting to another analysis cannot satisfy the minimum count, and that failed operations can be retried. |
 
@@ -666,6 +667,7 @@ into this repository.
 | Spring JDBC starter | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-jdbc/3.3.5) | JDBC store support and connection-pool configuration |
 | PostgreSQL JDBC driver | 42.7.4 (managed by Spring Boot 3.3.5) | [Maven Central](https://central.sonatype.com/artifact/org.postgresql/postgresql/42.7.4) | Runtime driver for the PostgreSQL stores |
 | Flyway | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.flywaydb/flyway-core) | Schema migrations for the Postgres profile |
+| Testcontainers (JUnit Jupiter, PostgreSQL) | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.testcontainers/postgresql) | Throwaway Postgres for external-integration tests (test scope) |
 | Spring Validation | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-validation) | Request validation support |
 | Jackson | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/com.fasterxml.jackson.core/jackson-databind) | JSON serialization and deserialization |
 | JUnit 5 and Mockito | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-test) | Automated tests and test doubles |
@@ -685,8 +687,8 @@ into this repository.
 | Terraform Google provider | 7.1.1 | [Terraform Registry](https://registry.terraform.io/providers/hashicorp/google/7.1.1) | Configures Google Cloud infrastructure |
 | Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | Optional Postman collection runner |
 
-The application does not currently include Testcontainers or Google Cloud Java libraries; add
-them to this list when introduced by persistence or deployment work.
+The application does not currently include Google Cloud Java libraries; add them to this list
+when introduced by deployment work.
 
 ## AI documentation
 
