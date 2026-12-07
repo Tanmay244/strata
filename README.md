@@ -23,6 +23,19 @@ mvn -Dtest=EvidenceServiceTest,EvidenceControllerTest test  # M3 tests only
 java -jar target/strata-0.0.1-SNAPSHOT.jar  # after clean verify
 ```
 
+### Run with Docker
+
+Build and run the service locally. The image is built from source with Java 17 and runs as a
+non-root user; it does not contain credentials or require build secrets.
+
+```bash
+docker build -t strata:local .
+docker run --rm -p 8080:8080 strata:local
+```
+
+The service is available at `http://localhost:8080`. Data is held in memory and is cleared when
+the container stops.
+
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
   (current: **84.8% branch**, 134/158 branches — minimum enforced is 55%)
