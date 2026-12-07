@@ -22,6 +22,9 @@
     <checkstyle.version>10.17.0</checkstyle.version>
     <spotbugs.plugin.version>4.8.6.6</spotbugs.plugin.version>
     <pmd.plugin.version>3.25.0</pmd.plugin.version>
+    <!-- Spring Boot 3.3.5 manages 1.19.8, which speaks Docker API 1.32; current Docker engines
+         refuse anything below 1.40, so the Postgres tests were skipped in CI. -->
+    <testcontainers.version>1.21.4</testcontainers.version>
   </properties>
 
   <dependencies>
