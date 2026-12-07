@@ -31,13 +31,13 @@ public class ConsensusService {
   public synchronized ComputeConsensusResponse computeConsensus(String analysisId) {
     requireAnalysisId(analysisId);
     Analysis analysis = findAnalysis(analysisId);
-    ConsensusResult existingResult = store.findConsensusByAnalysis(analysisId).orElse(null);
-    if (existingResult != null) {
-      return toResponse(existingResult);
-    }
     if (analysis.getStatus() == AnalysisStatus.FINALIZED) {
       throw new ResponseStatusException(
           HttpStatus.CONFLICT, "Finalized analysis cannot compute consensus");
+    }
+    ConsensusResult existingResult = store.findConsensusByAnalysis(analysisId).orElse(null);
+    if (existingResult != null) {
+      return toResponse(existingResult);
     }
     List<Evidence> acceptedEvidence = findAcceptedEvidence(analysisId);
     validateEvidenceCount(acceptedEvidence, analysis.getMinimumEvidenceCount());
@@ -98,7 +98,12 @@ public class ConsensusService {
         .max(Comparator.comparingDouble(ClaimGroup::weight)
             .thenComparing(ClaimGroup::claim, Comparator.reverseOrder()))
         .orElseThrow();
-    return new ConsensusSelection(winner.claim(), winner.weight() / totalWeight, evidence.size());
+    double winningWeightShare = winner.weight() / totalWeight;
+    double averageWinningConfidence = winner.weight() / winner.evidenceCount();
+    return new ConsensusSelection(
+        winner.claim(),
+        winningWeightShare * averageWinningConfidence,
+        evidence.size());
   }
 
   private static void validateEvidence(Evidence evidence) {
@@ -149,6 +154,7 @@ public class ConsensusService {
 
     private final String claim;
     private double weight;
+    private int evidenceCount;
 
     private ClaimGroup(String claim) {
       this.claim = claim;
@@ -156,6 +162,7 @@ public class ConsensusService {
 
     private void add(double confidence) {
       weight += confidence;
+      evidenceCount++;
     }
 
     private String claim() {
@@ -164,6 +171,10 @@ public class ConsensusService {
 
     private double weight() {
       return weight;
+    }
+
+    private int evidenceCount() {
+      return evidenceCount;
     }
   }
 }

@@ -182,7 +182,7 @@ class ApiBoundaryTest {
     JsonNode result = responseBody(response, HttpStatus.OK);
     requiredId(result, "consensusResultId");
     assertEquals("Approve", result.path("consensusClaim").asText());
-    assertEquals(1.0, result.path("consensusConfidenceScore").asDouble(-1), 1e-9);
+    assertEquals(0.75, result.path("consensusConfidenceScore").asDouble(-1), 1e-9);
     assertEquals(Math.max(2, count), result.path("evidenceCount").asInt(-1));
     assertEquals(result, responseBody(postConsensus(analysisId), HttpStatus.OK));
   }
@@ -190,12 +190,12 @@ class ApiBoundaryTest {
   @ParameterizedTest(name = "{0} | minimumConfidenceThreshold={1} returns {2}")
   @DisplayName("D1, D2, D3, D4, D5 | Finalize Decision threshold")
   @CsvSource({"D1, , OK", "D2, -0.01, BAD_REQUEST", "D2, 1.01, BAD_REQUEST", "D3, 0, OK",
-      "D3, 0.74, OK", "D4, 0.75, OK", "D5, 0.76, UNPROCESSABLE_ENTITY",
+      "D3, 0.5624, OK", "D4, 0.5625, OK", "D5, 0.5626, UNPROCESSABLE_ENTITY",
       "D5, 1, UNPROCESSABLE_ENTITY"})
   void finalizeDecisionThresholdBoundary(String partition, Double threshold, HttpStatus expected) {
     String analysisId = analysisWithOpposingEvidence();
     JsonNode consensus = responseBody(postConsensus(analysisId), HttpStatus.OK);
-    assertEquals(0.75, consensus.path("consensusConfidenceScore").asDouble(-1), 1e-9);
+    assertEquals(0.5625, consensus.path("consensusConfidenceScore").asDouble(-1), 1e-9);
     Map<String, Object> request = new HashMap<>(Map.of(
         "requestId", UUID.randomUUID().toString(),
         "consensusResultId", requiredId(consensus, "consensusResultId")));
@@ -206,14 +206,14 @@ class ApiBoundaryTest {
     var response = post(DECISION, request, analysisId);
     if (expected != HttpStatus.OK) {
       assertStatus(expected, response);
-      request.put("minimumConfidenceThreshold", 0.75);
+      request.put("minimumConfidenceThreshold", 0.5625);
       response = post(DECISION, request, analysisId);
     }
     JsonNode finalized = responseBody(response, HttpStatus.OK);
     requiredId(finalized, "decisionId");
     assertEquals("FINALIZED", finalized.path("analysisStatus").asText());
     assertEquals("Approve", finalized.path("finalDecision").asText());
-    assertEquals(0.75, finalized.path("confidenceScore").asDouble(-1), 1e-9);
+    assertEquals(0.5625, finalized.path("confidenceScore").asDouble(-1), 1e-9);
   }
 
   private String openAnalysis(int minimumEvidenceCount) {

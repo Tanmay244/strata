@@ -83,3 +83,10 @@ jobs:
       - run: terraform -chdir=infra/bootstrap validate
       - run: terraform -chdir=infra/terraform init -backend=false -input=false
       - run: terraform -chdir=infra/terraform validate
+
+  container-build:
+    name: Container image build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --tag "strata:${GITHUB_SHA}" .

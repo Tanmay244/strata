@@ -7,6 +7,7 @@ import com.strata.dto.ComputeConsensusResponse;
 import com.strata.model.AcceptanceStatus;
 import com.strata.model.Analysis;
 import com.strata.model.AnalysisStatus;
+import com.strata.model.ConsensusResult;
 import com.strata.model.Evidence;
 import com.strata.store.InMemoryStore;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,7 @@ class ConsensusServiceTest {
     ComputeConsensusResponse response = new ConsensusService(store).computeConsensus("ana-1");
 
     assertEquals("Approve", response.getConsensusClaim());
-    assertEquals(0.7 / 0.9, response.getConsensusConfidenceScore(), 0.000001);
+    assertEquals((0.7 / 0.9) * (0.7 / 2), response.getConsensusConfidenceScore(), 0.000001);
     assertEquals(3, response.getEvidenceCount());
     assertEquals(AnalysisStatus.READY, analysis.getStatus());
     assertEquals(response.getConsensusResultId(),
@@ -94,12 +95,40 @@ class ConsensusServiceTest {
     Analysis analysis = analysis("ana-1", 1);
     analysis.setStatus(AnalysisStatus.FINALIZED);
     store.saveAnalysis(analysis);
+    store.saveConsensus(consensus("ana-1", "con-1", "Approve", 0.8));
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
         () -> new ConsensusService(store).computeConsensus("ana-1"));
 
     assertEquals(409, exception.getStatusCode().value());
+    assertEquals(
+        "con-1", store.findConsensusByAnalysis("ana-1").orElseThrow().getConsensusResultId());
+    assertEquals(AnalysisStatus.FINALIZED, analysis.getStatus());
+  }
+
+  @Test
+  void unanimousLowConfidenceEvidenceDoesNotProduceFullConfidence() {
+    InMemoryStore store = new InMemoryStore();
+    store.saveAnalysis(analysis("ana-1", 2));
+    store.saveEvidence(evidence("ev-1", "ana-1", "Approve", 0.1, AcceptanceStatus.ACCEPTED));
+    store.saveEvidence(evidence("ev-2", "ana-1", "APPROVE", 0.2, AcceptanceStatus.ACCEPTED));
+
+    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus("ana-1");
+
+    assertEquals(0.15, response.getConsensusConfidenceScore(), 0.000001);
+  }
+
+  @Test
+  void unanimousEvidenceConfidenceMatchesAverageSourceConfidence() {
+    InMemoryStore store = new InMemoryStore();
+    store.saveAnalysis(analysis("ana-1", 2));
+    store.saveEvidence(evidence("ev-1", "ana-1", "Approve", 0.9, AcceptanceStatus.ACCEPTED));
+    store.saveEvidence(evidence("ev-2", "ana-1", "APPROVE", 0.7, AcceptanceStatus.ACCEPTED));
+
+    ComputeConsensusResponse response = new ConsensusService(store).computeConsensus("ana-1");
+
+    assertEquals(0.8, response.getConsensusConfidenceScore(), 0.000001);
   }
 
   @Test
@@ -144,6 +173,16 @@ class ConsensusServiceTest {
     analysis.setMinimumEvidenceCount(minimumEvidenceCount);
     analysis.setStatus(AnalysisStatus.OPEN);
     return analysis;
+  }
+
+  private static ConsensusResult consensus(
+      String analysisId, String id, String claim, double confidence) {
+    ConsensusResult result = new ConsensusResult();
+    result.setAnalysisId(analysisId);
+    result.setConsensusResultId(id);
+    result.setConsensusClaim(claim);
+    result.setConsensusConfidenceScore(confidence);
+    return result;
   }
 
   private static Evidence evidence(
