@@ -82,7 +82,8 @@ tags. It has five checks:
 - **Static analysis (SpotBugs + find-sec-bugs, PMD)** runs
   `mvn -B -ntp -DskipTests compile spotbugs:check pmd:check`.
 - **Unit, class, integration and API tests + coverage** runs `mvn -B -ntp verify`.
-- **Infrastructure (Terraform format and validate)** checks formatting and validates both Terraform roots.
+- **Infrastructure (Terraform format and validate)** checks formatting, validates both Terraform roots,
+  and runs mocked Cloud Run configuration tests.
 - **Container image build** builds the image without publishing.
 
 The test job also runs the client CLI tests with `node --test client/strata.test.mjs`.
@@ -645,6 +646,7 @@ into this repository.
 | Spring Web MVC | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework/spring-webmvc) | REST endpoints |
 | Spring JDBC starter | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-jdbc/3.3.5) | JDBC store support and connection-pool configuration |
 | PostgreSQL JDBC driver | 42.7.4 (managed by Spring Boot 3.3.5) | [Maven Central](https://central.sonatype.com/artifact/org.postgresql/postgresql/42.7.4) | Runtime driver for the PostgreSQL stores |
+| Cloud SQL Java Connector (PostgreSQL) | 1.31.2 | [Source](https://github.com/GoogleCloudPlatform/cloud-sql-jdbc-socket-factory) | Authenticated Cloud Run connections to Cloud SQL |
 | Flyway | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.flywaydb/flyway-core) | Schema migrations for the Postgres profile |
 | Spring Validation | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-validation) | Request validation support |
 | Jackson | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/com.fasterxml.jackson.core/jackson-databind) | JSON serialization and deserialization |
@@ -665,8 +667,8 @@ into this repository.
 | Terraform Google provider | 7.1.1 | [Terraform Registry](https://registry.terraform.io/providers/hashicorp/google/7.1.1) | Configures Google Cloud infrastructure |
 | Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | Optional Postman collection runner |
 
-The application does not currently include Testcontainers or Google Cloud Java libraries; add
-them to this list when introduced by persistence or deployment work.
+The application does not currently include Testcontainers; add it to this list when introduced
+by the database integration tests.
 
 ## AI documentation
 
