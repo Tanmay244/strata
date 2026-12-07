@@ -6,15 +6,21 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -22,6 +28,7 @@ import org.springframework.http.ResponseEntity;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class ApiBoundaryTest {
 
+  private static final String CLIENTS = "/clients";
   private static final String ANALYSES = "/analyses";
   private static final String EVIDENCE = "/analyses/{id}/evidence";
   private static final String CONFLICTS = "/analyses/{id}/conflicts";
@@ -29,19 +36,76 @@ class ApiBoundaryTest {
   private static final String DECISION = "/analyses/{id}/decision";
 
   @Autowired private TestRestTemplate client;
+  private HttpHeaders authorization;
+
+  @BeforeEach
+  void registerWorkflowClient() {
+    authorization = bearerHeaders(register("boundary-client"));
+  }
+
+  @ParameterizedTest(name = "{0} | name length {1}, padded={2}, returns {3}")
+  @DisplayName("R1, R2, R3, R4, R5 | Register Client name boundary")
+  @CsvSource({"R1, , false, BAD_REQUEST", "R2, 0, false, BAD_REQUEST",
+      "R2, 0, true, BAD_REQUEST", "R3, 1, true, CREATED", "R3, 99, false, CREATED",
+      "R4, 100, true, CREATED", "R5, 101, false, BAD_REQUEST"})
+  void registerClientNameBoundary(
+      String partition, Integer length, boolean padded, HttpStatus expected) {
+    String name = length == null ? "" : "x".repeat(length);
+    Map<String, String> request = length == null ? Map.of()
+        : Map.of("name", padded ? "  " + name + "  " : name);
+    var response = client.postForEntity(CLIENTS, request, JsonNode.class);
+    if (expected == HttpStatus.BAD_REQUEST) {
+      assertTrue(responseBody(response, expected).path("error").isTextual());
+      return;
+    }
+    JsonNode registered = responseBody(response, HttpStatus.CREATED);
+    requiredId(registered, "clientId");
+    requiredId(registered, "token");
+    assertEquals(name, registered.path("name").asText());
+    Instant.parse(registered.path("createdAt").asText());
+  }
+
+  @ParameterizedTest(name = "{0} | Authorization={1} returns 401")
+  @DisplayName("H1, H2, H3 | Reject missing, malformed, and unknown bearer credentials")
+  @CsvSource({"H1,", "H2, Basic sample", "H2, Bearer", "H3, Bearer unregistered-token"})
+  void rejectsInvalidAuthorization(String partition, String value) {
+    HttpHeaders headers = new HttpHeaders();
+    if (value != null) {
+      headers.set(HttpHeaders.AUTHORIZATION, value);
+    }
+    var response = client.exchange(CONFLICTS, HttpMethod.GET, new HttpEntity<Void>(headers),
+        JsonNode.class, "unknown-analysis");
+    JsonNode error = responseBody(response, HttpStatus.UNAUTHORIZED);
+    assertEquals("Bearer", response.getHeaders().getFirst(HttpHeaders.WWW_AUTHENTICATE));
+    assertEquals("Missing or invalid token", error.path("error").asText());
+  }
+
+  @Test
+  @DisplayName("H4 | Two registered clients can each authenticate")
+  void twoClientsCanAuthenticateIndependently() {
+    JsonNode first = register("same-display-name");
+    JsonNode second = register("same-display-name");
+    assertFalse(requiredId(first, "clientId").equals(requiredId(second, "clientId")));
+    assertFalse(requiredId(first, "token").equals(requiredId(second, "token")));
+    for (JsonNode registration : new JsonNode[] {first, second}) {
+      var request = new HttpEntity<>(analysisRequest(1), bearerHeaders(registration));
+      var response = client.postForEntity(ANALYSES, request, JsonNode.class);
+      assertEquals("OPEN", responseBody(response, HttpStatus.CREATED).path("status").asText());
+    }
+  }
 
   @ParameterizedTest(name = "{0} | minimumEvidenceCount={1} returns {2}")
   @DisplayName("A1, A2, A3, A4 | Create Analysis minimum evidence count")
   @CsvSource({"A1, , CREATED", "A2, 0, BAD_REQUEST", "A3, 1, CREATED", "A4, 2, CREATED"})
   void createAnalysisCountBoundary(String partition, Integer count, HttpStatus expected) {
     Map<String, Object> request = analysisRequest(count);
-    var response = client.postForEntity(ANALYSES, request, JsonNode.class);
+    var response = post(ANALYSES, request);
     if (expected == HttpStatus.BAD_REQUEST) {
       assertStatus(expected, response);
       request.put("minimumEvidenceCount", 1);
-      response = client.postForEntity(ANALYSES, request, JsonNode.class);
+      response = post(ANALYSES, request);
     }
-    JsonNode created = success(response, HttpStatus.CREATED);
+    JsonNode created = responseBody(response, HttpStatus.CREATED);
     requiredId(created, "analysisId");
     assertEquals("OPEN", created.path("status").asText());
     assertEquals(count == null || count == 0 ? 1 : count,
@@ -55,7 +119,7 @@ class ApiBoundaryTest {
   void submitEvidenceConfidenceBoundary(String partition, double score, HttpStatus expected) {
     String analysisId = openAnalysis(1);
     Map<String, Object> request = evidenceRequest("reviewer-a", "Approve", score);
-    var response = client.postForEntity(EVIDENCE, request, JsonNode.class, analysisId);
+    var response = post(EVIDENCE, request, analysisId);
 
     double acceptedScore = score;
     if (expected == HttpStatus.BAD_REQUEST) {
@@ -63,14 +127,14 @@ class ApiBoundaryTest {
       assertStatus(HttpStatus.CONFLICT, postConsensus(analysisId));
       acceptedScore = 0.5;
       request.put("confidenceScore", acceptedScore);
-      response = client.postForEntity(EVIDENCE, request, JsonNode.class, analysisId);
+      response = post(EVIDENCE, request, analysisId);
     }
-    JsonNode receipt = success(response, HttpStatus.OK);
+    JsonNode receipt = responseBody(response, HttpStatus.OK);
     requiredId(receipt, "evidenceId");
     assertEquals("ACCEPTED", receipt.path("acceptanceStatus").asText());
     assertEquals(acceptedScore, receipt.path("normalizedConfidenceScore").asDouble(-1), 1e-9);
-    var retry = client.postForEntity(EVIDENCE, request, JsonNode.class, analysisId);
-    assertEquals(receipt, success(retry, HttpStatus.OK));
+    var retry = post(EVIDENCE, request, analysisId);
+    assertEquals(receipt, responseBody(retry, HttpStatus.OK));
   }
 
   @ParameterizedTest(name = "{0} | conflictThreshold={1} returns {2}")
@@ -81,15 +145,16 @@ class ApiBoundaryTest {
   void detectConflictsThresholdBoundary(
       String partition, String threshold, HttpStatus expected, int pairs) {
     String analysisId = analysisWithOpposingEvidence();
+    var request = new HttpEntity<Void>(authorization);
     var response = threshold == null
-        ? client.getForEntity(CONFLICTS, JsonNode.class, analysisId)
-        : client.getForEntity(CONFLICTS + "?conflictThreshold={threshold}",
+        ? client.exchange(CONFLICTS, HttpMethod.GET, request, JsonNode.class, analysisId)
+        : client.exchange(CONFLICTS + "?conflictThreshold={threshold}", HttpMethod.GET, request,
             JsonNode.class, analysisId, threshold);
     if (expected != HttpStatus.OK) {
       assertStatus(expected, response);
       return;
     }
-    JsonNode report = success(response, HttpStatus.OK);
+    JsonNode report = responseBody(response, HttpStatus.OK);
     for (String field : new String[] {
         "conflictingSourcePairs", "conflictSeverityScores", "conflictingClaims"}) {
       assertTrue(report.path(field).isArray(), () -> "Expected an array at " + field);
@@ -114,12 +179,12 @@ class ApiBoundaryTest {
       submitEvidence(analysisId, "reviewer-retry", "Approve", 0.75);
       response = postConsensus(analysisId);
     }
-    JsonNode result = success(response, HttpStatus.OK);
+    JsonNode result = responseBody(response, HttpStatus.OK);
     requiredId(result, "consensusResultId");
     assertEquals("Approve", result.path("consensusClaim").asText());
     assertEquals(1.0, result.path("consensusConfidenceScore").asDouble(-1), 1e-9);
     assertEquals(Math.max(2, count), result.path("evidenceCount").asInt(-1));
-    assertEquals(result, success(postConsensus(analysisId), HttpStatus.OK));
+    assertEquals(result, responseBody(postConsensus(analysisId), HttpStatus.OK));
   }
 
   @ParameterizedTest(name = "{0} | minimumConfidenceThreshold={1} returns {2}")
@@ -129,7 +194,7 @@ class ApiBoundaryTest {
       "D5, 1, UNPROCESSABLE_ENTITY"})
   void finalizeDecisionThresholdBoundary(String partition, Double threshold, HttpStatus expected) {
     String analysisId = analysisWithOpposingEvidence();
-    JsonNode consensus = success(postConsensus(analysisId), HttpStatus.OK);
+    JsonNode consensus = responseBody(postConsensus(analysisId), HttpStatus.OK);
     assertEquals(0.75, consensus.path("consensusConfidenceScore").asDouble(-1), 1e-9);
     Map<String, Object> request = new HashMap<>(Map.of(
         "requestId", UUID.randomUUID().toString(),
@@ -138,13 +203,13 @@ class ApiBoundaryTest {
       request.put("minimumConfidenceThreshold", threshold);
     }
 
-    var response = client.postForEntity(DECISION, request, JsonNode.class, analysisId);
+    var response = post(DECISION, request, analysisId);
     if (expected != HttpStatus.OK) {
       assertStatus(expected, response);
       request.put("minimumConfidenceThreshold", 0.75);
-      response = client.postForEntity(DECISION, request, JsonNode.class, analysisId);
+      response = post(DECISION, request, analysisId);
     }
-    JsonNode finalized = success(response, HttpStatus.OK);
+    JsonNode finalized = responseBody(response, HttpStatus.OK);
     requiredId(finalized, "decisionId");
     assertEquals("FINALIZED", finalized.path("analysisStatus").asText());
     assertEquals("Approve", finalized.path("finalDecision").asText());
@@ -152,9 +217,8 @@ class ApiBoundaryTest {
   }
 
   private String openAnalysis(int minimumEvidenceCount) {
-    var response = client.postForEntity(ANALYSES, analysisRequest(minimumEvidenceCount),
-        JsonNode.class);
-    return requiredId(success(response, HttpStatus.CREATED), "analysisId");
+    var response = post(ANALYSES, analysisRequest(minimumEvidenceCount));
+    return requiredId(responseBody(response, HttpStatus.CREATED), "analysisId");
   }
 
   private String analysisWithOpposingEvidence() {
@@ -165,13 +229,28 @@ class ApiBoundaryTest {
   }
 
   private void submitEvidence(String analysisId, String sourceId, String claim, double score) {
-    var response = client.postForEntity(EVIDENCE, evidenceRequest(sourceId, claim, score),
-        JsonNode.class, analysisId);
+    var response = post(EVIDENCE, evidenceRequest(sourceId, claim, score), analysisId);
     assertStatus(HttpStatus.OK, response);
   }
 
   private ResponseEntity<JsonNode> postConsensus(String analysisId) {
-    return client.postForEntity(CONSENSUS, null, JsonNode.class, analysisId);
+    return post(CONSENSUS, null, analysisId);
+  }
+
+  private ResponseEntity<JsonNode> post(String path, Object body, Object... uriVariables) {
+    return client.postForEntity(path, new HttpEntity<>(body, authorization),
+        JsonNode.class, uriVariables);
+  }
+
+  private JsonNode register(String name) {
+    return responseBody(client.postForEntity(CLIENTS, Map.of("name", name), JsonNode.class),
+        HttpStatus.CREATED);
+  }
+
+  private static HttpHeaders bearerHeaders(JsonNode registration) {
+    HttpHeaders headers = new HttpHeaders();
+    headers.setBearerAuth(requiredId(registration, "token"));
+    return headers;
   }
 
   private static Map<String, Object> analysisRequest(Integer minimumEvidenceCount) {
@@ -189,10 +268,10 @@ class ApiBoundaryTest {
   }
 
   private static void assertStatus(HttpStatus expected, ResponseEntity<JsonNode> response) {
-    assertEquals(expected, response.getStatusCode(), () -> "Response: " + response.getBody());
+    assertEquals(expected, response.getStatusCode());
   }
 
-  private static JsonNode success(ResponseEntity<JsonNode> response, HttpStatus expected) {
+  private static JsonNode responseBody(ResponseEntity<JsonNode> response, HttpStatus expected) {
     assertStatus(expected, response);
     assertNotNull(response.getBody());
     return response.getBody();
