@@ -34,13 +34,13 @@ public class ConsensusService {
     synchronized (this) {
       requireAnalysisId(analysisId);
       Analysis analysis = findAnalysis(analysisId);
-      ConsensusResult existingResult = store.findConsensusByAnalysis(analysisId).orElse(null);
-      if (existingResult != null) {
-        return toResponse(existingResult);
-      }
       if (analysis.getStatus() == AnalysisStatus.FINALIZED) {
         throw new ResponseStatusException(
             HttpStatus.CONFLICT, "Finalized analysis cannot compute consensus");
+      }
+      ConsensusResult existingResult = store.findConsensusByAnalysis(analysisId).orElse(null);
+      if (existingResult != null) {
+        return toResponse(existingResult);
       }
       List<Evidence> acceptedEvidence = findAcceptedEvidence(analysisId);
       validateEvidenceCount(acceptedEvidence, analysis.getMinimumEvidenceCount());
@@ -66,8 +66,8 @@ public class ConsensusService {
   private List<Evidence> findAcceptedEvidence(String analysisId) {
     return store.findEvidenceByAnalysis(analysisId).stream()
         .filter(item -> item.getAcceptanceStatus() == AcceptanceStatus.ACCEPTED)
-        .sorted(Comparator.comparing(
-            Evidence::getEvidenceId, Comparator.nullsLast(Comparator.naturalOrder())))
+        // AI-assisted ordering for L9.
+        .sorted(Evidence.BY_ID)
         .toList();
   }
 
@@ -102,8 +102,12 @@ public class ConsensusService {
         .max(Comparator.comparingDouble(ClaimGroup::totalWeight)
             .thenComparing(ClaimGroup::claimText, Comparator.reverseOrder()))
         .orElseThrow();
+    double winningWeightShare = winner.totalWeight() / totalWeight;
+    double averageWinningConfidence = winner.totalWeight() / winner.memberCount();
     return new ConsensusSelection(
-        winner.claimText(), winner.totalWeight() / totalWeight, evidence.size());
+        winner.claimText(),
+        winningWeightShare * averageWinningConfidence,
+        evidence.size());
   }
 
   private static void validateEvidence(Evidence evidence) {
@@ -154,6 +158,7 @@ public class ConsensusService {
 
     private final String originalClaim;
     private double weightSum;
+    private int membersAdded;
 
     private ClaimGroup(String originalClaim) {
       this.originalClaim = originalClaim;
@@ -161,6 +166,7 @@ public class ConsensusService {
 
     private void add(double confidence) {
       weightSum += confidence;
+      membersAdded++;
     }
 
     private String claimText() {
@@ -169,6 +175,10 @@ public class ConsensusService {
 
     private double totalWeight() {
       return weightSum;
+    }
+
+    private int memberCount() {
+      return membersAdded;
     }
   }
 }

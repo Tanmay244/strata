@@ -1,0 +1,11 @@
+.git
+.idea
+.vscode
+target
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+gha-creds-*.json

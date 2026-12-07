@@ -1,7 +1,9 @@
 package com.strata.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.strata.common.IdempotencyHelper;
 import com.strata.dto.SubmitEvidenceRequest;
 import com.strata.dto.SubmitEvidenceResponse;
@@ -17,9 +19,15 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Business logic for Submit Evidence. AI-assisted implementation. */
+/** Business logic for Submit Evidence. AI-generated (Codex). */
 @Service
 public class EvidenceService {
+
+  // AI-generated (Codex): Submit Evidence size limits.
+  private static final int MAX_ID_LENGTH = 128;
+  private static final int MAX_CLAIM_LENGTH = 4096;
+  private static final int MAX_EVIDENCE_TYPE_LENGTH = 64;
+  private static final int MAX_METADATA_BYTES = 8192;
 
   private final InMemoryStore store;
   private final ObjectMapper objectMapper;
@@ -38,7 +46,7 @@ public class EvidenceService {
    */
   public SubmitEvidenceResponse submitEvidence(String analysisId, SubmitEvidenceRequest request) {
     synchronized (this) {
-      String targetId = requiredText(analysisId, "analysisId");
+      String targetId = requiredText(analysisId, "analysisId", MAX_ID_LENGTH);
       if (request == null) {
         throw badRequest("Request body is required");
       }
@@ -75,10 +83,12 @@ public class EvidenceService {
   private Evidence normalize(String analysisId, SubmitEvidenceRequest request) {
     Evidence candidate = new Evidence();
     candidate.setAnalysisId(analysisId);
-    candidate.setRequestId(requiredText(request.getRequestId(), "requestId"));
-    candidate.setSourceId(requiredText(request.getSourceId(), "sourceId"));
-    candidate.setClaim(requiredText(request.getClaim(), "claim").replaceAll("\\s+", " "));
-    candidate.setEvidenceType(requiredText(request.getEvidenceType(), "evidenceType"));
+    candidate.setRequestId(requiredText(request.getRequestId(), "requestId", MAX_ID_LENGTH));
+    candidate.setSourceId(requiredText(request.getSourceId(), "sourceId", MAX_ID_LENGTH));
+    candidate.setClaim(requiredText(request.getClaim(), "claim", MAX_CLAIM_LENGTH)
+        .replaceAll("\\s+", " "));
+    candidate.setEvidenceType(
+        requiredText(request.getEvidenceType(), "evidenceType", MAX_EVIDENCE_TYPE_LENGTH));
     Double confidence = request.getConfidenceScore();
     if (confidence == null || !Double.isFinite(confidence) || confidence < 0 || confidence > 1) {
       throw badRequest("confidenceScore must be a finite number in [0, 1]");
@@ -86,13 +96,34 @@ public class EvidenceService {
     candidate.setConfidenceScore(confidence);
     // The input already uses the internal [0, 1] scale; canonicalize negative zero only.
     candidate.setNormalizedConfidenceScore(confidence == 0 ? 0 : confidence);
-    Map<String, Object> metadata = request.getMetadata() == null ? Map.of()
-        : objectMapper.convertValue(request.getMetadata(), new TypeReference<>() {});
-    candidate.setMetadata(metadata);
+    candidate.setMetadata(normalizeMetadata(request.getMetadata()));
     return candidate;
   }
 
-  private static String requiredText(String value, String field) {
+  // AI-generated (Codex)
+  private Map<String, Object> normalizeMetadata(Map<String, Object> input) {
+    if (input == null) {
+      return Map.of();
+    }
+    Map<String, Object> metadata = objectMapper.convertValue(input, new TypeReference<>() {});
+    try {
+      int size = objectMapper.writer().without(SerializationFeature.INDENT_OUTPUT)
+          .writeValueAsBytes(metadata).length;
+      if (size > MAX_METADATA_BYTES) {
+        throw badRequest("metadata must be at most " + MAX_METADATA_BYTES + " UTF-8 JSON bytes");
+      }
+    } catch (JsonProcessingException ex) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "metadata must be a JSON object", ex);
+    }
+    return metadata;
+  }
+
+  // AI-generated (Codex): validate length before stripping whitespace.
+  private static String requiredText(String value, String field, int maxLength) {
+    if (value != null && value.length() > maxLength) {
+      throw badRequest(field + " must be at most " + maxLength + " UTF-16 code units");
+    }
     if (value == null || value.isBlank()) {
       throw badRequest(field + " is required and must not be blank");
     }

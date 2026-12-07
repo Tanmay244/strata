@@ -6,7 +6,6 @@ import com.strata.model.Evidence;
 import com.strata.store.InMemoryStore;
 import java.math.BigDecimal;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
@@ -56,7 +55,7 @@ public class ConflictService {
     // Filter first so rejected evidence cannot satisfy the two-record prerequisite.
     List<Evidence> accepted = store.findEvidenceByAnalysis(analysisId).stream()
         .filter(item -> item.getAcceptanceStatus() == AcceptanceStatus.ACCEPTED)
-        .sorted(Comparator.comparing(Evidence::getEvidenceId))
+        .sorted(Evidence.BY_ID)
         .toList();
     if (accepted.size() < MIN_ACCEPTED_EVIDENCE) {
       throw new ResponseStatusException(HttpStatus.CONFLICT,
