@@ -415,11 +415,22 @@ See [Postman instructions](postman/README.md) for fixture startup, running tests
 merge, and the later five-operation workflow. The fixture launcher is under `src/test` and
 is excluded from the production JAR.
 
-Run `mvn verify` for Checkstyle, all unit tests, and JaCoCo coverage. The suite has
-**97 tests** covering all five operations (service logic, controller HTTP contracts, store,
-idempotency helper, and exception handler). M4 retains the default-threshold scoring path,
+Run `mvn verify` for Checkstyle, the Java test suite, and JaCoCo coverage. The suite covers all
+five operations, including service logic, controller HTTP contracts, the store, the idempotency
+helper, and the exception handler. M4 retains the default-threshold scoring path,
 response ordering, read-only store interactions, and HTTP response serialization.
 The controller test mocks the service; Postman separately exercises the live endpoint.
+
+### Class and internal integration tests
+
+| Test level | Cases |
+|---|---|
+| Class (`IdempotencyHelperTest`) | I1 checks failed creation, retry, and replay. I2 checks lookup and reuse after clearing the helper. |
+| Class (`InMemoryStoreTest`) | S1 saves and reads each record type, then verifies that reset clears them all and restarts ID allocation. |
+| Internal integration (`AnalysisWorkflowIntegrationTest`) | W1 passes submitted evidence through conflict detection, consensus, and finalization. W2 checks that replaying a submission or submitting to another analysis cannot satisfy the minimum count, and that failed operations can be retried. |
+
+The internal integration tests call Spring-wired services that share the in-memory store.
+They run in `mvn verify` and need no HTTP server or external database.
 
 ## M4 AI assistance disclosure
 
