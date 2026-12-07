@@ -38,7 +38,7 @@ the container stops.
 
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
-  (current: **84.8% branch**, 134/158 branches — minimum enforced is 55%)
+  (current: **90.09% branch**, 200/222 branches — minimum enforced is 80%)
 - **Checkstyle report:** `target/checkstyle-result.xml`
   (build fails on any violation; must be clean to proceed)
 
@@ -227,8 +227,9 @@ curl -s -X POST http://localhost:8080/analyses \
 `POST /analyses/{analysisId}/decision` takes `requestId` and `consensusResultId` (required) plus
 `minimumConfidenceThreshold` (optional, 0 to 1; no check when omitted). The `consensusResultId`
 must equal the id of the consensus stored for that analysis. `supportingEvidenceIds` lists only
-evidence whose `acceptanceStatus` is `ACCEPTED`. A repeated `requestId` returns the original
-decision.
+evidence whose `acceptanceStatus` is `ACCEPTED`. A repeated `requestId` with the same analysis,
+`consensusResultId` and `minimumConfidenceThreshold` returns the original decision; if any of
+these differ, it returns `409`.
 
 ```bash
 # Good: finalize after consensus computed (replace IDs with real ones)
@@ -236,6 +237,11 @@ curl -s -X POST http://localhost:8080/analyses/ana-1/decision \
   -H "Content-Type: application/json" \
   -d '{"requestId":"dec-1","consensusResultId":"con-1","minimumConfidenceThreshold":0.5}'
 # → 200 {"decisionId":"...","finalDecision":"APPROVE","confidenceScore":0.8,...}
+
+# Bad: reuse requestId dec-1 for a different analysis → 409 (not the old decision)
+curl -s -X POST http://localhost:8080/analyses/ana-2/decision \
+  -H "Content-Type: application/json" \
+  -d '{"requestId":"dec-1","consensusResultId":"con-2"}'
 
 # Bad: unknown analysisId → 404
 curl -s -X POST http://localhost:8080/analyses/does-not-exist/decision \
@@ -261,6 +267,9 @@ Errors are returned as `{"error": "<message>"}`:
 | 404 | Analysis does not exist |
 | 409    | Analysis is already `FINALIZED`, or Create Analysis `requestId` reused with a different body |
 | 422 | No consensus for the analysis, `consensusResultId` mismatch, or confidence below the threshold |
+Finalize Decision also returns `409` when a `requestId` is reused with a different analysis,
+`consensusResultId` or threshold.
+
 ## Submit Evidence (M3)
 
 `POST /analyses/{analysisId}/evidence` takes `analysisId` in the path and a JSON body:
@@ -509,6 +518,10 @@ curl -s -X POST http://localhost:8080/analyses/ana-done/consensus
 | 404 | Analysis does not exist |
 | 409 | Fewer than `minimumEvidenceCount` accepted evidence records, or analysis is already `FINALIZED`, or evidence has invalid data |
 
+See the [Compute Consensus partitions](docs/partitions/api/compute-consensus.md) and
+[ConsensusService partitions](docs/partitions/units/ConsensusService.md) for the boundary and
+equivalence test matrix.
+
 M5 AI assistance notes: [docs/m5-ai-usage.md](docs/m5-ai-usage.md).
 
 ## Third-party libraries and tools
@@ -558,4 +571,12 @@ Workstream owners are listed in [docs/team.md](docs/team.md). Iteration-1 tasks 
 the closed issues #1 to #6.
 
 All configuration files needed to build, run, and test the service are in this repository.
-No external accounts or credentials are required beyond Java 17 and Maven 3.9+.
+Local build and test require Java 17 and Maven 3.9+; cloud deployment has separate prerequisites.
+
+## Cloud deployment
+
+Terraform configuration, a manual deploy/destroy workflow, and the credential-safe runbook are
+under [`infra/`](infra/) and [`docs/deployment/runbook.md`](docs/deployment/runbook.md). The
+workflow uses GitHub OIDC with Workload Identity Federation, not a stored service-account key.
+Deployment is gated on the Dockerfile and W2 PostgreSQL persistence work landing; no public
+service URL is available yet.

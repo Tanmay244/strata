@@ -3,4 +3,10 @@ target/
 *.iml
 .vscode/
 .DS_Store
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
 gha-creds-*.json

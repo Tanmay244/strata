@@ -15,8 +15,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * Internal integration test: the real filter, controllers, services and stores working together
- * in the full Spring context. AI-generated (Claude Code).
+ * Internal integration test for client registration plus authenticated analysis calls.
+ *
+ * <p>Runs the full Spring context so the bearer-token filter, controllers, services, and stores
+ * cooperate end to end. AI-assisted.
  */
 @SpringBootTest
 @AutoConfigureMockMvc

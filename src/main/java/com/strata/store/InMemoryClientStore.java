@@ -7,7 +7,14 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.stereotype.Component;
 
-/** In-memory client store. Registered clients are lost when the application stops. */
+/**
+ * Thread-safe in-memory {@link ClientStore}.
+ *
+ * <p>Clients are keyed by token hash. All registrations disappear when the process stops; that is
+ * intentional until the Postgres-backed store lands.
+ *
+ * <p>AI-assisted; see docs/design/0001-client-identity.md.
+ */
 @Component
 public class InMemoryClientStore implements ClientStore {
 
