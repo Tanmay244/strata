@@ -36,6 +36,33 @@ docker run --rm -p 8080:8080 strata:local
 The service is available at `http://localhost:8080`. Data is held in memory and is cleared when
 the container stops.
 
+### Run with Postgres
+
+By default the service keeps everything in memory. The `postgres` profile stores clients,
+analyses, evidence, consensus results, decisions and idempotency receipts in Postgres instead.
+Flyway creates the tables on startup from `src/main/resources/db/migration/`.
+
+```bash
+docker compose up --build        # Postgres 16 + the service on http://localhost:8080
+```
+
+To use your own database, set the connection and activate the profile:
+
+```bash
+export SPRING_PROFILES_ACTIVE=postgres
+export STRATA_DB_URL=jdbc:postgresql://localhost:5432/strata   # default
+export STRATA_DB_USER=strata                                   # default
+export STRATA_DB_PASSWORD=...                                  # required, no default
+mvn spring-boot:run
+```
+
+| Setting | Where | Default |
+|---|---|---|
+| `strata.store` | `application.properties`, set to `postgres` by the profile | `memory` |
+| `STRATA_DB_URL` | environment | `jdbc:postgresql://localhost:5432/strata` |
+| `STRATA_DB_USER` | environment | `strata` |
+| `STRATA_DB_PASSWORD` | environment | none, required |
+
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
   (current: **90.09% branch**, 200/222 branches — minimum enforced is 80%)
@@ -50,7 +77,7 @@ src/main/java/com/strata/
   service/     one service per operation, holds the business logic
   dto/         request and response bodies per operation
   model/       Analysis, Evidence, ConsensusResult, FinalDecision and status enums
-  store/       InMemoryStore, the shared datastore
+  store/       StrataStore and ClientStore interfaces; in-memory (default) and Postgres versions
   common/      IdempotencyHelper, GlobalExceptionHandler, custom HTTP exceptions
 ```
 
@@ -58,11 +85,16 @@ Configuration locations:
 
 - `src/main/resources/application.properties`: application configuration (default port: 8080).
   Override the port with `SERVER_PORT=8081 mvn spring-boot:run`.
+- `src/main/resources/application-postgres.properties`: the `postgres` profile (database
+  connection from the environment).
+- `src/main/resources/db/migration/`: Flyway migrations for the Postgres schema.
+- `docker-compose.yml`: local Postgres plus the service on the `postgres` profile.
 - `pom.xml`: dependencies, Java version, test runner, and Checkstyle plugin configuration.
 - `google_checks.xml`: bundled in the Checkstyle dependency; there is no local ruleset file.
 - `postman/m3-submit-evidence.postman_collection.json`: M3 API tests and local URL/analysis variables.
 
-The service stores data and idempotency receipts in memory; restarting clears both.
+With the default profile the service stores data and idempotency receipts in memory; restarting
+clears both. With the `postgres` profile, data survives restarts (see "Run with Postgres").
 
 ## Endpoints
 
@@ -536,6 +568,9 @@ copied into this repository.
 | Mockito | (Spring Boot BOM) | Maven Central | Test doubles (mocks) for service-layer tests |
 | Checkstyle | 10.17.0 | [Maven Central](https://central.sonatype.com/artifact/com.puppycrawl.tools/checkstyle) | Style enforcement (Google Java Style) |
 | JaCoCo | 0.8.12 | [Maven Central](https://central.sonatype.com/artifact/org.jacoco/jacoco-maven-plugin) | Branch coverage reporting |
+| Spring JDBC | (Spring Boot BOM) | Maven Central | `JdbcClient` for the Postgres store |
+| PostgreSQL JDBC driver | (Spring Boot BOM) | [Maven Central](https://central.sonatype.com/artifact/org.postgresql/postgresql) | Database driver (runtime) |
+| Flyway | (Spring Boot BOM) | [Maven Central](https://central.sonatype.com/artifact/org.flywaydb/flyway-core) | Schema migrations for Postgres |
 | Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | CLI runner for Postman API tests (optional) |
 
 No third-party source code was copied into this repository.
