@@ -13,15 +13,19 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Requires {@code Authorization: Bearer <token>} on every request except client registration.
- * An unknown or missing token is answered with 401; a known token sets the request attribute
- * {@link #CLIENT_ID_ATTRIBUTE} to the caller's client id. AI-generated (Claude Code); see
- * docs/design/0001-client-identity.md.
+ * Servlet filter that authenticates callers before they reach any analysis endpoint.
+ *
+ * <p>Every request except {@code POST /clients} must carry {@code Authorization: Bearer <token>}.
+ * A missing or unknown token is rejected with HTTP 401 and a small JSON error body. A valid token
+ * is resolved to a client id and stored on the request as {@link #CLIENT_ID_ATTRIBUTE} for later
+ * handlers. Design notes: {@code docs/design/0001-client-identity.md}.
+ *
+ * <p>AI-assisted; see docs/design/0001-client-identity.md and the team AI usage logs.
  */
 @Component
 public class TokenAuthFilter extends OncePerRequestFilter {
 
-  /** Request attribute holding the authenticated client id. */
+  /** Request attribute holding the authenticated client id (for example {@code cli-1}). */
   public static final String CLIENT_ID_ATTRIBUTE = "strata.clientId";
 
   static final String UNAUTHORIZED_BODY = "{\"error\":\"Missing or invalid token\"}";
@@ -29,16 +33,20 @@ public class TokenAuthFilter extends OncePerRequestFilter {
 
   private final ClientService clients;
 
+  /** Creates a filter that validates tokens through {@code clients}. */
   public TokenAuthFilter(ClientService clients) {
     this.clients = clients;
   }
 
-  /** Client registration is the only endpoint that works without a token. */
+  /** Skips authentication for client registration only. */
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
     return "POST".equals(request.getMethod()) && "/clients".equals(request.getRequestURI());
   }
 
+  /**
+   * Rejects unauthenticated calls with 401, or attaches the client id and continues the chain.
+   */
   @Override
   protected void doFilterInternal(
       HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -56,7 +64,7 @@ public class TokenAuthFilter extends OncePerRequestFilter {
     chain.doFilter(request, response);
   }
 
-  /** Returns the token from the Authorization header, or null when absent or not a bearer. */
+  /** Returns the bearer token from the Authorization header, or null when absent or malformed. */
   private static String extractToken(HttpServletRequest request) {
     String header = request.getHeader("Authorization");
     if (header == null || !header.toLowerCase(Locale.ROOT).startsWith(BEARER_PREFIX)) {

@@ -19,12 +19,13 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Tests ClientService with the real in-memory store (a class-level test of service plus store).
+ * Class-level tests for {@link ClientService} together with {@link InMemoryClientStore}.
  *
- * <p>AI-generated (Claude Code). Partitions for {@code name}: N1 null or blank (invalid), N2 one
- * character (valid, lower boundary), N3 exactly 100 characters (valid, upper boundary), N4 101
- * characters (invalid, above boundary), N5 surrounding whitespace (trimmed). Partitions for {@code
- * authenticate(token)}: T1 known token, T2 unknown token, T3 null or blank token.
+ * <p>Name partitions: N1 null/blank (invalid), N2 length 1 (valid lower bound), N3 length 100
+ * (valid upper bound), N4 length 101 (invalid), N5 surrounding whitespace (trimmed). Token
+ * partitions for {@code authenticate}: T1 known token, T2 unknown token, T3 null/blank.
+ *
+ * <p>AI-assisted.
  */
 class ClientServiceTest {
 

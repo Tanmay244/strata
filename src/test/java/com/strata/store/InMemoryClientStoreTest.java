@@ -8,7 +8,11 @@ import java.time.Instant;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** Tests the in-memory client store. AI-generated (Claude Code). */
+/**
+ * Unit tests for {@link InMemoryClientStore}: id allocation and lookup by token hash.
+ *
+ * <p>AI-assisted.
+ */
 class InMemoryClientStoreTest {
 
   private InMemoryClientStore store;
