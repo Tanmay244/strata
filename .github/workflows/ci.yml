@@ -38,10 +38,7 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - run: mvn -B -ntp -DskipTests compile spotbugs:spotbugs pmd:pmd
-      # TODO(W1): after the "before" findings are fixed, replace the line above with
-      #   mvn -B -ntp -DskipTests compile spotbugs:check pmd:check
-      # so new findings fail the build.
+      - run: mvn -B -ntp -DskipTests compile spotbugs:check pmd:check
       - uses: actions/upload-artifact@v4
         if: always()
         with:
