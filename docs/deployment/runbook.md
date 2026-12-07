@@ -6,11 +6,11 @@ restricted to `main`, and requires approval through the GitHub `production` envi
 It uses GitHub OIDC and Google Workload Identity Federation; it does not use a long-lived
 service-account key.
 
-The Dockerfile, PostgreSQL stores, and Flyway migrations are available. Cloud Run explicitly
-activates the `postgres` profile; the default local configuration still uses memory stores.
-Before the production deployment, confirm durable idempotency/atomic transitions (#31) and
-real-database integration tests (#32) have landed and passed. Infrastructure and identities can
-be prepared before then.
+The Dockerfile, PostgreSQL stores, Flyway migrations, and durable idempotency/atomic transitions
+are available. Cloud Run explicitly activates the `postgres` profile; the default local
+configuration still uses memory stores. Before the production deployment, confirm real-database
+integration tests (#32) have landed and passed. Infrastructure and identities can be prepared
+before then.
 
 ## Prerequisites
 
