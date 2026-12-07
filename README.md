@@ -83,6 +83,8 @@ tags. It has five checks:
 - **Container image build** builds the image without publishing.
 
 The test job also runs the client CLI tests with `node --test client/strata.test.mjs`.
+The API boundary suite runs against a local HTTP server in the same job. Its Surefire report
+is included in the `test-and-coverage-reports` artifact.
 To run the checks locally, use the commands above, then:
 
 ```bash
