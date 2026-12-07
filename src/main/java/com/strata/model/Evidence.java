@@ -1,6 +1,8 @@
 package com.strata.model;
 
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** A structured claim with a confidence score from one source. */
@@ -98,14 +100,21 @@ public class Evidence {
     this.normalizedConfidenceScore = normalizedConfidenceScore;
   }
 
-  /** Returns metadata. */
+  /** Returns a copy of metadata. */
   public Map<String, Object> getMetadata() {
-    return metadata;
+    return copyMetadata(metadata);
   }
 
-  /** Sets metadata. */
+  /** Stores a copy of metadata. */
   public void setMetadata(Map<String, Object> metadata) {
-    this.metadata = metadata;
+    this.metadata = copyMetadata(metadata);
+  }
+
+  private static Map<String, Object> copyMetadata(Map<String, Object> value) {
+    if (value == null) {
+      return Map.of();
+    }
+    return Collections.unmodifiableMap(new LinkedHashMap<>(value));
   }
 
   /** Returns submittedAt. */

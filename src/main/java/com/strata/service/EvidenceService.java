@@ -25,48 +25,51 @@ public class EvidenceService {
   private final ObjectMapper objectMapper;
   private final IdempotencyHelper<Evidence> requests = new IdempotencyHelper<>();
 
+  /** Creates a service that stores evidence in {@code store} using a private mapper copy. */
   public EvidenceService(InMemoryStore store, ObjectMapper objectMapper) {
     this.store = store;
-    this.objectMapper = objectMapper;
+    // Copy so this service does not share a mutable mapper instance with callers.
+    this.objectMapper = objectMapper.copy();
   }
 
   /**
    * Validates and stores evidence. Serializes submissions so different request IDs cannot
    * simultaneously insert identical evidence. Failed requests never reserve a request ID.
    */
-  public synchronized SubmitEvidenceResponse submitEvidence(
-      String analysisId, SubmitEvidenceRequest request) {
-    String targetId = requiredText(analysisId, "analysisId");
-    if (request == null) {
-      throw badRequest("Request body is required");
-    }
-    Evidence candidate = normalize(targetId, request);
-    Evidence existing = requests.find(candidate.getRequestId()).orElse(null);
-    if (existing != null) {
-      if (!sameSubmission(existing, candidate)) {
-        throw conflict("requestId has already been used with incompatible parameters");
+  public SubmitEvidenceResponse submitEvidence(String analysisId, SubmitEvidenceRequest request) {
+    synchronized (this) {
+      String targetId = requiredText(analysisId, "analysisId");
+      if (request == null) {
+        throw badRequest("Request body is required");
       }
-      // A successful retry remains valid after the analysis stops accepting new evidence.
-      return receipt(existing);
-    }
+      Evidence candidate = normalize(targetId, request);
+      Evidence existing = requests.find(candidate.getRequestId()).orElse(null);
+      if (existing != null) {
+        if (!sameSubmission(existing, candidate)) {
+          throw conflict("requestId has already been used with incompatible parameters");
+        }
+        // A successful retry remains valid after the analysis stops accepting new evidence.
+        return receipt(existing);
+      }
 
-    Analysis analysis = store.findAnalysis(targetId).orElseThrow(
-        () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis does not exist"));
-    if (analysis.getStatus() != AnalysisStatus.OPEN) {
-      throw conflict("Analysis is no longer accepting evidence");
-    }
-    for (Evidence item : store.findEvidenceByAnalysis(targetId)) {
-      if (sameSubmission(item, candidate)) {
-        throw conflict("Exact evidence submission already exists; retry its original requestId");
+      Analysis analysis = store.findAnalysis(targetId).orElseThrow(
+          () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis does not exist"));
+      if (analysis.getStatus() != AnalysisStatus.OPEN) {
+        throw conflict("Analysis is no longer accepting evidence");
       }
+      for (Evidence item : store.findEvidenceByAnalysis(targetId)) {
+        if (sameSubmission(item, candidate)) {
+          throw conflict("Exact evidence submission already exists; retry its original requestId");
+        }
+      }
+      Evidence saved = requests.getOrCreate(candidate.getRequestId(), () -> {
+        candidate.setEvidenceId(store.newId("ev"));
+        candidate.setSubmittedAt(Instant.now());
+        candidate.setAcceptanceStatus(AcceptanceStatus.ACCEPTED);
+        return store.saveEvidence(candidate);
+      });
+      return receipt(saved);
     }
-    Evidence saved = requests.getOrCreate(candidate.getRequestId(), () -> {
-      candidate.setEvidenceId(store.newId("ev"));
-      candidate.setSubmittedAt(Instant.now());
-      candidate.setAcceptanceStatus(AcceptanceStatus.ACCEPTED);
-      return store.saveEvidence(candidate);
-    });
-    return receipt(saved);
   }
 
   private Evidence normalize(String analysisId, SubmitEvidenceRequest request) {
