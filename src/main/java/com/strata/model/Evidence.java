@@ -12,7 +12,10 @@ public class Evidence {
 
   private static final Pattern GENERATED_ID = Pattern.compile("ev-([0-9]+)");
 
-  /** Orders generated IDs by their sequence, other IDs by text, and missing IDs last. */
+  /**
+   * Orders generated IDs by their sequence, other IDs by text, and missing IDs last.
+   * AI-assisted for L9.
+   */
   public static final Comparator<Evidence> BY_ID = Comparator
       .comparing(Evidence::idSequence, Comparator.nullsLast(Comparator.naturalOrder()))
       .thenComparing(Evidence::getEvidenceId, Comparator.nullsLast(Comparator.naturalOrder()));

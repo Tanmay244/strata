@@ -35,6 +35,7 @@ class ConsensusServiceTest {
         store.findConsensusByAnalysis("ana-1").orElseThrow().getConsensusResultId());
   }
 
+  // AI-assisted regression coverage for L9.
   @Test
   @DisplayName("P2 | consensus preserves the claim from the lowest numeric evidence ID")
   void preservesClaimSpellingFromLowestNumericEvidenceId() {

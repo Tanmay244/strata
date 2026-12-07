@@ -62,6 +62,7 @@ public class ConsensusService {
   private List<Evidence> findAcceptedEvidence(String analysisId) {
     return store.findEvidenceByAnalysis(analysisId).stream()
         .filter(item -> item.getAcceptanceStatus() == AcceptanceStatus.ACCEPTED)
+        // AI-assisted ordering for L9.
         .sorted(Evidence.BY_ID)
         .toList();
   }
