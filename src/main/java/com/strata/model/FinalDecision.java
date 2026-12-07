@@ -12,6 +12,7 @@ public class FinalDecision {
   private String consensusResultId;
   /** Decision claim text (JSON property remains {@code finalDecision}). */
   private String decisionClaim;
+  private Double minimumConfidenceThreshold;
   private double confidenceScore;
   private List<String> supportingEvidenceIds;
   private Instant finalizedAt;
@@ -64,6 +65,16 @@ public class FinalDecision {
   /** Sets the decision claim text. */
   public void setFinalDecision(String finalDecision) {
     this.decisionClaim = finalDecision;
+  }
+
+  /** Returns the minimumConfidenceThreshold sent with the request, or null when none was sent. */
+  public Double getMinimumConfidenceThreshold() {
+    return minimumConfidenceThreshold;
+  }
+
+  /** Sets minimumConfidenceThreshold. */
+  public void setMinimumConfidenceThreshold(Double minimumConfidenceThreshold) {
+    this.minimumConfidenceThreshold = minimumConfidenceThreshold;
   }
 
   /** Returns confidenceScore. */
