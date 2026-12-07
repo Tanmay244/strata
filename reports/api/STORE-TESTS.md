@@ -4,7 +4,6 @@ On December 7, 2026, the same [ApiBoundaryTest](../../src/test/java/com/strata/a
 passed against both stores at revision [`884f7ea`](https://github.com/Tanmay244/strata/commit/884f7ea61ff40978b93e055d336b1b5b9eb2444d),
 which includes the Flyway migrations from [PR #90](https://github.com/Tanmay244/strata/pull/90).
 Both runs used Java 17.0.21.1 and Maven 3.9.11.
-Repeat the PostgreSQL run on `main` once the migration PR lands.
 
 | Store | Passed | Failures | Errors | Skipped |
 | --- | ---: | ---: | ---: | ---: |
@@ -40,6 +39,5 @@ mvn clean test -Dtest=ApiBoundaryTest
 
 The startup log shows the active `postgres` profile, the database connection, and the applied
 migration. Surefire writes the second result to the same XML path. The boundary suite exercises
-each store during one service run. Durable idempotency and per-client ownership are tracked
-separately in [#31](https://github.com/Tanmay244/strata/issues/31) and
+each store during one service run. Durable idempotency and per-client ownership landed in [#31](https://github.com/Tanmay244/strata/issues/31) and
 [#35](https://github.com/Tanmay244/strata/issues/35).
