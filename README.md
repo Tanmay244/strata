@@ -23,9 +23,22 @@ mvn -Dtest=EvidenceServiceTest,EvidenceControllerTest test  # M3 tests only
 java -jar target/strata-0.0.1-SNAPSHOT.jar  # after clean verify
 ```
 
+### Run with Docker
+
+Build and run the service locally. The image is built from source with Java 17 and runs as a
+non-root user; it does not contain credentials or require build secrets.
+
+```bash
+docker build -t strata:local .
+docker run --rm -p 8080:8080 strata:local
+```
+
+The service is available at `http://localhost:8080`. Data is held in memory and is cleared when
+the container stops.
+
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
-  (current: **84.8% branch**, 134/158 branches — minimum enforced is 55%)
+  (current: **90.09% branch**, 200/222 branches — minimum enforced is 80%)
 - **Checkstyle report:** `target/checkstyle-result.xml`
   (build fails on any violation; must be clean to proceed)
 
@@ -63,6 +76,44 @@ M4 (Detect Conflicts), and M5 (Compute Consensus).
 | Detect Conflicts | `GET /analyses/{analysisId}/conflicts?conflictThreshold=` (read-only) | M4 |
 | Compute Consensus | `POST /analyses/{analysisId}/consensus` | M5 |
 | Finalize Decision | `POST /analyses/{analysisId}/decision` | M2 |
+
+## Authentication and client identity
+
+The [reviewer CLI](client/README.md) can register a client and submit evidence from a JSON file.
+
+Every endpoint except `POST /clients` needs `Authorization: Bearer <token>`. A missing, malformed
+or unknown token returns `401` with `{"error":"Missing or invalid token"}` and the header
+`WWW-Authenticate: Bearer`. The token check runs before all other validation.
+
+Register once per running client program:
+
+```bash
+curl -s -X POST http://localhost:8080/clients \
+  -H "Content-Type: application/json" \
+  -d '{"name":"alice-laptop"}'
+# → 201 {"clientId":"cli-1","name":"alice-laptop","token":"<TOKEN>","createdAt":"..."}
+```
+
+`name` is required, not blank and at most 100 characters after trimming (`400` otherwise). The
+token is returned only in this response; the service stores just its SHA-256 hash. Then send it
+on every call:
+
+```bash
+curl -s -X POST http://localhost:8080/analyses \
+  -H "Authorization: Bearer <TOKEN>" -H "Content-Type: application/json" \
+  -d '{"requestId":"demo-1","topic":"Deploy v2.0?"}'
+```
+
+**How client instances are told apart.** A client is one running program that registered and
+holds its own token, not an IP address or a person. Two instances on two machines each call
+`POST /clients` once, save their token, and get different `clientId`s. The service identifies
+every request by its token. Ownership of analyses and per-client `requestId` scoping follow in a
+later change (#35). Registration is open and has no rate limit, tokens do not expire, and clients
+are lost on restart until persistence lands. Design note: `docs/design/0001-client-identity.md`.
+
+The `curl` examples in the rest of this README omit the `Authorization` header for brevity; add it
+to each call. The Postman collections and fixture launchers do not send a token yet and need a
+`{{token}}` variable.
 
 ## Idempotency
 
@@ -108,7 +159,11 @@ This is read-only and does not change any status.
 curl -s -X POST http://localhost:8080/analyses/<AID>/consensus
 # → 200 {"consensusResultId":"<CID>","consensusClaim":"APPROVE","consensusConfidenceScore":0.8,...}
 ```
+
 Save `<CID>`. The analysis status changes to `READY`.
+For two accepted `APPROVE` records with confidence scores `0.9` and `0.7`, consensus confidence
+is `0.8`: the winning claim's share of total evidence weight is `1.0`, multiplied by its average
+source confidence of `0.8`.
 
 **Step 5 — Finalize decision**
 ```bash
@@ -133,7 +188,8 @@ The analysis is now `FINALIZED`. Submitting new evidence or re-computing consens
 
 `POST /analyses` takes `requestId` and `topic` (required) plus `description` and
 `minimumEvidenceCount` (optional, at least 1, default 1). It returns `201 Created`, or `200 OK` with the
-original record when the same `requestId` is sent again.
+original record when the same `requestId` is sent again with the same body. The same
+`requestId` with a different body returns `409`.
 
 ```bash
 # Good: create a new analysis
@@ -147,6 +203,11 @@ curl -s -X POST http://localhost:8080/analyses \
   -H "Content-Type: application/json" \
   -d '{"requestId":"req-1","topic":"Should we deploy v2.0?","minimumEvidenceCount":2}'
 # → 200 (same body)
+
+# Bad: same requestId (req-1) but a different topic → 409
+curl -s -X POST http://localhost:8080/analyses \
+  -H "Content-Type: application/json" \
+  -d '{"requestId":"req-1","topic":"A different topic","minimumEvidenceCount":2}'
 
 # Bad: missing topic → 400
 curl -s -X POST http://localhost:8080/analyses \
@@ -162,8 +223,9 @@ curl -s -X POST http://localhost:8080/analyses \
 `POST /analyses/{analysisId}/decision` takes `requestId` and `consensusResultId` (required) plus
 `minimumConfidenceThreshold` (optional, 0 to 1; no check when omitted). The `consensusResultId`
 must equal the id of the consensus stored for that analysis. `supportingEvidenceIds` lists only
-evidence whose `acceptanceStatus` is `ACCEPTED`. A repeated `requestId` returns the original
-decision.
+evidence whose `acceptanceStatus` is `ACCEPTED`. A repeated `requestId` with the same analysis,
+`consensusResultId` and `minimumConfidenceThreshold` returns the original decision; if any of
+these differ, it returns `409`.
 
 ```bash
 # Good: finalize after consensus computed (replace IDs with real ones)
@@ -171,6 +233,11 @@ curl -s -X POST http://localhost:8080/analyses/ana-1/decision \
   -H "Content-Type: application/json" \
   -d '{"requestId":"dec-1","consensusResultId":"con-1","minimumConfidenceThreshold":0.5}'
 # → 200 {"decisionId":"...","finalDecision":"APPROVE","confidenceScore":0.8,...}
+
+# Bad: reuse requestId dec-1 for a different analysis → 409 (not the old decision)
+curl -s -X POST http://localhost:8080/analyses/ana-2/decision \
+  -H "Content-Type: application/json" \
+  -d '{"requestId":"dec-1","consensusResultId":"con-2"}'
 
 # Bad: unknown analysisId → 404
 curl -s -X POST http://localhost:8080/analyses/does-not-exist/decision \
@@ -194,8 +261,11 @@ Errors are returned as `{"error": "<message>"}`:
 |---|---|
 | 400 | Missing or invalid field (`requestId`, `topic`, `consensusResultId`, `minimumEvidenceCount` less than 1, threshold outside 0 to 1) |
 | 404 | Analysis does not exist |
-| 409 | Analysis is already `FINALIZED` |
+| 409    | Analysis is already `FINALIZED`, or Create Analysis `requestId` reused with a different body |
 | 422 | No consensus for the analysis, `consensusResultId` mismatch, or confidence below the threshold |
+Finalize Decision also returns `409` when a `requestId` is reused with a different analysis,
+`consensusResultId` or threshold.
+
 ## Submit Evidence (M3)
 
 `POST /analyses/{analysisId}/evidence` takes `analysisId` in the path and a JSON body:
@@ -214,6 +284,18 @@ Errors are returned as `{"error": "<message>"}`:
 `requestId`, `sourceId`, `claim`, `confidenceScore`, and `evidenceType` are required.
 Strings must be nonblank; confidence must be a finite number in the inclusive range `[0, 1]`.
 `metadata` is an optional JSON object. Evidence types are caller-defined strings.
+
+| Input | Inclusive size limit |
+|---|---:|
+| `analysisId`, `requestId`, `sourceId` | 128 UTF-16 code units each |
+| `claim` | 4,096 UTF-16 code units |
+| `evidenceType` | 64 UTF-16 code units |
+| `metadata` | 8,192 bytes of compact UTF-8 JSON, including keys, values, and punctuation |
+
+String lengths are checked after decoding and before whitespace normalization. For `metadata`,
+formatting whitespace outside JSON strings does not count. Oversized inputs return `400` and
+leave the request ID available for a corrected submission.
+See the [Submit Evidence partitions and boundary tests](docs/partitions/api/submit-evidence.md).
 
 The service trims surrounding whitespace from strings and collapses internal claim whitespace.
 It preserves case and the meaning of claims. Confidence already uses the internal `[0, 1]` scale,
@@ -246,7 +328,7 @@ request IDs. Concurrent retries and duplicate submissions create at most one evi
 | HTTP status | M3 behavior |
 |---|---|
 | 200 | Evidence accepted or original receipt returned on retry |
-| 400 | Missing/blank required field, missing body, malformed JSON, invalid confidence or metadata type |
+| 400 | Missing/blank required field, missing body, malformed JSON, invalid confidence or metadata type, or input exceeds a size limit |
 | 404 | Analysis does not exist |
 | 409 | Analysis is closed, incompatible request-ID reuse, or exact duplicate under a new request ID |
 
@@ -292,8 +374,9 @@ M3 AI assistance and third-party code notes: [docs/m3-ai-usage.md](docs/m3-ai-us
 ## Detect Conflicts (M4)
 
 `GET /analyses/{analysisId}/conflicts` reads accepted evidence for an existing analysis.
-The optional `conflictThreshold` must be finite and in `[0, 1]`; omission uses `0.6`.
-An explicitly empty value is invalid. No request body or `requestId` is needed.
+The optional `conflictThreshold` must be a plain decimal in `[0, 1]`; omission uses `0.6`.
+Empty values, whitespace, exponents, hexadecimal notation, and type suffixes are invalid.
+No request body or `requestId` is needed.
 At least two **accepted** records are required. OPEN, READY, and FINALIZED analyses can
 all be inspected. Rejected records and evidence belonging to other analyses are excluded.
 
@@ -302,7 +385,8 @@ all be inspected. Rejected records and evidence belonging to other analyses are 
 The proposal leaves the exact algorithm open. This initial, domain-neutral rule treats
 claims within an analysis as alternative categorical recommendations:
 
-1. Sort accepted records by `evidenceId` and compare each unordered pair once.
+1. Sort accepted records by numeric `evidenceId` suffix (`ev-2` before `ev-10`) and compare each
+   unordered pair once.
 2. Skip pairs whose `sourceId` values are equal.
 3. For comparison only, trim claims, collapse whitespace, and lowercase with `Locale.ROOT`.
    Return the original claims in the response.
@@ -339,7 +423,7 @@ they are not collapsed. No matches returns three empty arrays with HTTP 200.
 | Status | Meaning |
 |---|---|
 | `200` | Conflict report, possibly empty |
-| `400` | Invalid threshold: empty, nonnumeric, nonfinite, or outside `[0, 1]` |
+| `400` | Threshold is outside `[0, 1]` or fails the plain decimal format |
 | `404` | Analysis does not exist |
 | `409` | Fewer than two accepted evidence records |
 
@@ -358,6 +442,9 @@ curl "http://127.0.0.1:8081/analyses/m4-conflicts/conflicts?conflictThreshold=2"
 # 400: invalid threshold; no state change
 ```
 
+M4 test cases are mapped in the [service partitions](docs/partitions/units/ConflictService.md)
+and [API partitions](docs/partitions/api/detect-conflicts.md).
+
 ## API tests and Postman workspace
 
 Import `postman/Strata.postman_collection.json` and `postman/Local.postman_environment.json`
@@ -367,11 +454,22 @@ See [Postman instructions](postman/README.md) for fixture startup, running tests
 merge, and the later five-operation workflow. The fixture launcher is under `src/test` and
 is excluded from the production JAR.
 
-Run `mvn verify` for Checkstyle, all unit tests, and JaCoCo coverage. The suite has
-**97 tests** covering all five operations (service logic, controller HTTP contracts, store,
-idempotency helper, and exception handler). M4 retains the default-threshold scoring path,
+Run `mvn verify` for Checkstyle, the Java test suite, and JaCoCo coverage. The suite covers all
+five operations, including service logic, controller HTTP contracts, the store, the idempotency
+helper, and the exception handler. M4 retains the default-threshold scoring path,
 response ordering, read-only store interactions, and HTTP response serialization.
 The controller test mocks the service; Postman separately exercises the live endpoint.
+
+### Class and internal integration tests
+
+| Test level | Cases |
+|---|---|
+| Class (`IdempotencyHelperTest`) | I1 checks failed creation, retry, and replay. I2 checks lookup and reuse after clearing the helper. |
+| Class (`InMemoryStoreTest`) | S1 saves and reads each record type, then verifies that reset clears them all and restarts ID allocation. |
+| Internal integration (`AnalysisWorkflowIntegrationTest`) | W1 passes submitted evidence through conflict detection, consensus, and finalization. W2 checks that replaying a submission or submitting to another analysis cannot satisfy the minimum count, and that failed operations can be retried. |
+
+The internal integration tests call Spring-wired services that share the in-memory store.
+They run in `mvn verify` and need no HTTP server or external database.
 
 ## M4 AI assistance disclosure
 
@@ -380,16 +478,21 @@ OpenAI Codex was used to help the M4 implementation. See [M4 AI notes](docs/M4-A
 ## Compute Consensus (M5)
 
 `POST /analyses/{analysisId}/consensus` groups all accepted evidence by normalized claim,
-weights each group by the sum of its `confidenceScore` values, and selects the claim with
-the highest normalized weight. The analysis status advances from `OPEN` to `READY` and a
-`ConsensusResult` record is stored. Re-calling the endpoint when a result already exists
-returns the stored result without recomputing.
+weights each group by the sum of its normalized confidence scores, and selects the claim with
+the highest weight. The consensus confidence score is the winning group's share of total evidence
+weight multiplied by that group's average confidence. This preserves both the strength of the
+winning claim relative to alternatives and the confidence of the sources supporting it. For example,
+two accepted `APPROVE` records with confidence scores `0.9` and `0.7` have a winning share of
+`1.0` and average confidence of `0.8`, producing a consensus confidence score of `0.8`.
+The analysis status advances from `OPEN` to `READY` and a `ConsensusResult` record is stored.
+Repeating the endpoint while the analysis is `READY` returns the stored result without recomputing.
+An analysis in `FINALIZED` returns `409`, even if a consensus result is already stored.
 
 ```bash
 # Good: compute consensus after at least minimumEvidenceCount evidence items submitted
 curl -s -X POST http://localhost:8080/analyses/ana-1/consensus
 # → 200 {"consensusResultId":"con-1","consensusClaim":"APPROVE",
-#         "consensusConfidenceScore":0.72,"evidenceCount":3}
+#         "consensusConfidenceScore":0.8,"evidenceCount":2}
 
 # Good: idempotent — calling again returns the same result
 curl -s -X POST http://localhost:8080/analyses/ana-1/consensus

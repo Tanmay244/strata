@@ -14,10 +14,11 @@ import com.strata.store.InMemoryStore;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Basic service test for default-threshold conflict detection and read-only store access.
+ * Service test for default-threshold detection, numeric ID ordering, and read-only access.
  *
  * <p>AI-assisted; see docs/M4-AI-NOTES.md.
  */
@@ -33,9 +34,10 @@ class ConflictServiceTest {
   }
 
   @Test
+  @DisplayName("P1 | evidence is ordered numerically with a default threshold")
   void defaultThresholdReturnsAlignedConflictWithoutChangingEvidence() {
-    Evidence first = evidence("ev-1", "agent-a", "APPROVE", 0.9);
-    Evidence second = evidence("ev-2", "agent-b", "REJECT", 0.7);
+    Evidence first = evidence("ev-2", "agent-a", "APPROVE", 0.9);
+    Evidence second = evidence("ev-10", "agent-b", "REJECT", 0.7);
     givenEvidence(List.of(second, first));
 
     final DetectConflictsResponse response = service.detectConflicts("ana-1", null);

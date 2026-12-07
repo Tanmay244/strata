@@ -11,6 +11,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.strata.common.ConflictException;
 import com.strata.common.InvalidRequestException;
 import com.strata.dto.CreateAnalysisRequest;
 import com.strata.dto.CreateAnalysisResponse;
@@ -75,16 +76,57 @@ class AnalysisServiceTest {
     assertEquals(1, response.getMinimumEvidenceCount());
   }
 
+  // AI-generated (Claude Code): tests for finding L2, requestId reuse with a different body.
+  // Partitions for a repeated requestId: R1 identical body (replay, 200),
+  // R2 different topic (409), R3 different description (409), R4 different
+  // minimumEvidenceCount (409), R5 omitted minimum vs explicit default 1 (same, replay).
   @Test
-  void repeatedRequestIdReturnsOriginalWithoutCreating() {
+  void repeatedRequestIdWithSameBodyReturnsOriginalWithoutCreating() {
     CreateAnalysisResponse first = service.createAnalysis(request("req-1", "topic", 2));
-    CreateAnalysisResponse second = service.createAnalysis(request("req-1", "other", 5));
+    CreateAnalysisResponse second = service.createAnalysis(request("req-1", "topic", 2));
 
     assertEquals(first.getAnalysisId(), second.getAnalysisId());
     assertEquals(first.getCreatedAt(), second.getCreatedAt());
     assertEquals(2, second.getMinimumEvidenceCount());
     assertTrue(second.isReplayed());
     verify(store, times(1)).saveAnalysis(any(Analysis.class));
+  }
+
+  @Test
+  void repeatedRequestIdWithDifferentTopicIsRejected() {
+    service.createAnalysis(request("req-1", "topic", 2));
+
+    assertThrows(
+        ConflictException.class, () -> service.createAnalysis(request("req-1", "other", 2)));
+    verify(store, times(1)).saveAnalysis(any(Analysis.class));
+  }
+
+  @Test
+  void repeatedRequestIdWithDifferentDescriptionIsRejected() {
+    service.createAnalysis(request("req-1", "topic", 2));
+    CreateAnalysisRequest changed = request("req-1", "topic", 2);
+    changed.setDescription("another description");
+
+    assertThrows(ConflictException.class, () -> service.createAnalysis(changed));
+    verify(store, times(1)).saveAnalysis(any(Analysis.class));
+  }
+
+  @Test
+  void repeatedRequestIdWithDifferentMinimumEvidenceCountIsRejected() {
+    service.createAnalysis(request("req-1", "topic", 2));
+
+    assertThrows(
+        ConflictException.class, () -> service.createAnalysis(request("req-1", "topic", 5)));
+    verify(store, times(1)).saveAnalysis(any(Analysis.class));
+  }
+
+  @Test
+  void omittedMinimumEvidenceCountMatchesExplicitDefault() {
+    CreateAnalysisResponse first = service.createAnalysis(request("req-1", "topic", null));
+    CreateAnalysisResponse second = service.createAnalysis(request("req-1", "topic", 1));
+
+    assertEquals(first.getAnalysisId(), second.getAnalysisId());
+    assertTrue(second.isReplayed());
   }
 
   @Test
