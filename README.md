@@ -492,6 +492,10 @@ curl -s -X POST http://localhost:8080/analyses/ana-done/consensus
 | 404 | Analysis does not exist |
 | 409 | Fewer than `minimumEvidenceCount` accepted evidence records, or analysis is already `FINALIZED`, or evidence has invalid data |
 
+See the [Compute Consensus partitions](docs/partitions/api/compute-consensus.md) and
+[ConsensusService partitions](docs/partitions/units/ConsensusService.md) for the boundary and
+equivalence test matrix.
+
 M5 AI assistance notes: [docs/m5-ai-usage.md](docs/m5-ai-usage.md).
 
 ## Third-party libraries and tools

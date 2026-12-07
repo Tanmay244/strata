@@ -2,6 +2,7 @@ package com.strata.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.strata.dto.ComputeConsensusResponse;
 import com.strata.model.AcceptanceStatus;
@@ -10,15 +11,20 @@ import com.strata.model.AnalysisStatus;
 import com.strata.model.ConsensusResult;
 import com.strata.model.Evidence;
 import com.strata.store.InMemoryStore;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.web.server.ResponseStatusException;
 
 class ConsensusServiceTest {
 
   @Test
+  @DisplayName("P3 | Select the weighted winner above the minimum and ignore rejected evidence")
   void groupsClaimsWeightsWinnerAndUpdatesAnalysis() {
     InMemoryStore store = new InMemoryStore();
-    Analysis analysis = analysis("ana-1", 3);
+    Analysis analysis = analysis("ana-1", 2);
     store.saveAnalysis(analysis);
     store.saveEvidence(evidence("ev-1", "ana-1", "Approve", 0.4, AcceptanceStatus.ACCEPTED));
     store.saveEvidence(evidence("ev-2", "ana-1", " approve ", 0.3, AcceptanceStatus.ACCEPTED));
@@ -36,6 +42,7 @@ class ConsensusServiceTest {
   }
 
   @Test
+  @DisplayName("P1 | Reject accepted evidence below the minimum without changing state")
   void rejectsWhenMinimumEvidenceCountIsNotMet() {
     InMemoryStore store = new InMemoryStore();
     store.saveAnalysis(analysis("ana-1", 2));
@@ -47,9 +54,11 @@ class ConsensusServiceTest {
 
     assertEquals(409, exception.getStatusCode().value());
     assertEquals(AnalysisStatus.OPEN, store.findAnalysis("ana-1").orElseThrow().getStatus());
+    assertTrue(store.findConsensusByAnalysis("ana-1").isEmpty());
   }
 
   @Test
+  @DisplayName("P9 | Reject non-finite accepted confidence without changing state")
   void rejectsInvalidAcceptedEvidenceWithoutChangingAnalysis() {
     InMemoryStore store = new InMemoryStore();
     Analysis analysis = analysis("ana-1", 1);
@@ -66,6 +75,7 @@ class ConsensusServiceTest {
   }
 
   @Test
+  @DisplayName("P5 | Return not found for an unknown analysis")
   void rejectsUnknownAnalysis() {
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
@@ -75,6 +85,7 @@ class ConsensusServiceTest {
   }
 
   @Test
+  @DisplayName("P7 | Return the stored result for a repeated request")
   void returnsExistingConsensusForRepeatedRequest() {
     InMemoryStore store = new InMemoryStore();
     Analysis analysis = analysis("ana-1", 1);
@@ -90,7 +101,8 @@ class ConsensusServiceTest {
   }
 
   @Test
-  void rejectsFinalizedAnalysisWithoutConsensus() {
+  @DisplayName("P6 | Reject finalized analysis even when consensus exists")
+  void rejectsFinalizedAnalysisWithExistingConsensus() {
     InMemoryStore store = new InMemoryStore();
     Analysis analysis = analysis("ana-1", 1);
     analysis.setStatus(AnalysisStatus.FINALIZED);
@@ -108,6 +120,7 @@ class ConsensusServiceTest {
   }
 
   @Test
+  @DisplayName("P8 | Keep unanimous low-confidence evidence below full confidence")
   void unanimousLowConfidenceEvidenceDoesNotProduceFullConfidence() {
     InMemoryStore store = new InMemoryStore();
     store.saveAnalysis(analysis("ana-1", 2));
@@ -120,6 +133,7 @@ class ConsensusServiceTest {
   }
 
   @Test
+  @DisplayName("P2 | Compute consensus at the minimum evidence count")
   void unanimousEvidenceConfidenceMatchesAverageSourceConfidence() {
     InMemoryStore store = new InMemoryStore();
     store.saveAnalysis(analysis("ana-1", 2));
@@ -132,23 +146,46 @@ class ConsensusServiceTest {
   }
 
   @Test
-  void rejectsOutOfRangeConfidenceAndBlankClaim() {
+  @DisplayName("P11 | Reject a blank claim with otherwise valid evidence")
+  void rejectsBlankClaimWithoutChangingAnalysis() {
     InMemoryStore store = new InMemoryStore();
     Analysis analysis = analysis("ana-1", 1);
     store.saveAnalysis(analysis);
-    store.saveEvidence(evidence("ev-1", "ana-1", " ", 1.1, AcceptanceStatus.ACCEPTED));
+    store.saveEvidence(evidence("ev-1", "ana-1", " ", 1.0, AcceptanceStatus.ACCEPTED));
 
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
         () -> new ConsensusService(store).computeConsensus("ana-1"));
 
     assertEquals(409, exception.getStatusCode().value());
+    assertEquals(AnalysisStatus.OPEN, analysis.getStatus());
+    assertTrue(store.findConsensusByAnalysis("ana-1").isEmpty());
+  }
+
+  @ParameterizedTest(name = "{displayName} [{arguments}]")
+  @ValueSource(doubles = {-0.01, 1.01})
+  @DisplayName("P10 | Reject accepted confidence immediately outside [0, 1]")
+  void rejectsOutOfRangeConfidenceWithoutChangingAnalysis(double confidence) {
+    InMemoryStore store = new InMemoryStore();
+    Analysis analysis = analysis("ana-1", 1);
+    store.saveAnalysis(analysis);
+    store.saveEvidence(evidence("ev-1", "ana-1", "Approve", confidence, AcceptanceStatus.ACCEPTED));
+
+    ResponseStatusException exception = assertThrows(
+        ResponseStatusException.class,
+        () -> new ConsensusService(store).computeConsensus("ana-1"));
+
+    assertEquals(409, exception.getStatusCode().value());
+    assertEquals(AnalysisStatus.OPEN, analysis.getStatus());
+    assertTrue(store.findConsensusByAnalysis("ana-1").isEmpty());
   }
 
   @Test
+  @DisplayName("P12 | Reject accepted evidence without an ID")
   void rejectsMissingEvidenceId() {
     InMemoryStore store = new InMemoryStore();
-    store.saveAnalysis(analysis("ana-1", 1));
+    Analysis analysis = analysis("ana-1", 1);
+    store.saveAnalysis(analysis);
     store.saveEvidence(evidence("", "ana-1", "Approve", 1.0, AcceptanceStatus.ACCEPTED));
 
     ResponseStatusException exception = assertThrows(
@@ -156,15 +193,38 @@ class ConsensusServiceTest {
         () -> new ConsensusService(store).computeConsensus("ana-1"));
 
     assertEquals(409, exception.getStatusCode().value());
+    assertEquals(AnalysisStatus.OPEN, analysis.getStatus());
+    assertTrue(store.findConsensusByAnalysis("ana-1").isEmpty());
+  }
+
+  @ParameterizedTest(name = "{displayName} [{arguments}]")
+  @NullAndEmptySource
+  @ValueSource(strings = {" ", "\t"})
+  @DisplayName("P4 | Reject missing or blank analysis IDs")
+  void rejectsBlankAnalysisId(String analysisId) {
+    ResponseStatusException exception = assertThrows(
+        ResponseStatusException.class,
+        () -> new ConsensusService(new InMemoryStore()).computeConsensus(analysisId));
+
+    assertEquals(400, exception.getStatusCode().value());
   }
 
   @Test
-  void rejectsBlankAnalysisId() {
+  @DisplayName("P13 | Reject consensus when all accepted confidence scores are zero")
+  void rejectsEvidenceWithZeroTotalConfidenceWithoutChangingState() {
+    InMemoryStore store = new InMemoryStore();
+    Analysis analysis = analysis("ana-1", 2);
+    store.saveAnalysis(analysis);
+    store.saveEvidence(evidence("ev-1", "ana-1", "Approve", 0.0, AcceptanceStatus.ACCEPTED));
+    store.saveEvidence(evidence("ev-2", "ana-1", "Reject", 0.0, AcceptanceStatus.ACCEPTED));
+
     ResponseStatusException exception = assertThrows(
         ResponseStatusException.class,
-        () -> new ConsensusService(new InMemoryStore()).computeConsensus(" "));
+        () -> new ConsensusService(store).computeConsensus("ana-1"));
 
-    assertEquals(400, exception.getStatusCode().value());
+    assertEquals(409, exception.getStatusCode().value());
+    assertEquals(AnalysisStatus.OPEN, analysis.getStatus());
+    assertTrue(store.findConsensusByAnalysis("ana-1").isEmpty());
   }
 
   private static Analysis analysis(String id, int minimumEvidenceCount) {
