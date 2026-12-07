@@ -24,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class ConflictService {
 
   private static final double DEFAULT_THRESHOLD = 0.6;
+  private static final int MIN_ACCEPTED_EVIDENCE = 2;
 
   private final InMemoryStore store;
 
@@ -56,7 +57,7 @@ public class ConflictService {
         .filter(item -> item.getAcceptanceStatus() == AcceptanceStatus.ACCEPTED)
         .sorted(Evidence.BY_ID)
         .toList();
-    if (accepted.size() < 2) {
+    if (accepted.size() < MIN_ACCEPTED_EVIDENCE) {
       throw new ResponseStatusException(HttpStatus.CONFLICT,
           "At least two accepted evidence records are required");
     }

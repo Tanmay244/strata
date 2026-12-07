@@ -52,13 +52,14 @@ public class FinalizeDecisionResponse {
     this.analysisStatus = analysisStatus;
   }
 
-  /** Returns supportingEvidenceIds. */
+  /** Returns a copy of supportingEvidenceIds. */
   public List<String> getSupportingEvidenceIds() {
-    return supportingEvidenceIds;
+    return supportingEvidenceIds == null ? List.of() : List.copyOf(supportingEvidenceIds);
   }
 
-  /** Sets supportingEvidenceIds. */
+  /** Stores a copy of supportingEvidenceIds. */
   public void setSupportingEvidenceIds(List<String> supportingEvidenceIds) {
-    this.supportingEvidenceIds = supportingEvidenceIds;
+    this.supportingEvidenceIds =
+        supportingEvidenceIds == null ? List.of() : List.copyOf(supportingEvidenceIds);
   }
 }
