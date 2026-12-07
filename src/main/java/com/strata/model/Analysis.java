@@ -2,7 +2,12 @@ package com.strata.model;
 
 import java.time.Instant;
 
-/** A decision-making topic that evidence is submitted against. */
+/**
+ * A decision-making topic that evidence is submitted against.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
+ */
 public class Analysis {
 
   private String analysisId;

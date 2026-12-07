@@ -16,7 +16,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** HTTP endpoint for Detect Conflicts. */
+/**
+ * HTTP endpoint for Detect Conflicts.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
+ */
 @RestController
 @RequestMapping("/analyses")
 public class ConflictController {
