@@ -28,7 +28,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
@@ -40,7 +40,9 @@ class DecisionServiceTest {
   private static final String ANALYSIS_ID = "ana-1";
   private static final String CONSENSUS_ID = "con-1";
 
-  @Mock private InMemoryStore store;
+  // A spy on a real store: the service needs real receipts and transactions, and the tests can
+  // still stub reads and verify saves. Changed from a mock for W2 (#31), AI-assisted (Claude Code).
+  @Spy private InMemoryStore store = new InMemoryStore();
 
   private DecisionService service;
   private Analysis analysis;
