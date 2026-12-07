@@ -12,5 +12,5 @@ To reproduce the measurement, run `mvn clean verify` from the repository root an
 `target/site/jacoco/index.html`. The bundle-wide `BRANCH` counter in
 `target/site/jacoco/jacoco.xml` gives the exact counts above.
 
-Repeat the measurement after the remaining Iteration 2 work is integrated. The JaCoCo gate
-and release coverage artifacts are tracked separately in [#27](https://github.com/Tanmay244/strata/issues/27).
+The JaCoCo gate is raised to 80% in `pom.xml` under [#27](https://github.com/Tanmay244/strata/issues/27);
+committed CSV/XML live in [`iteration-2/`](iteration-2/). Release-tag artifacts remain in [#28](https://github.com/Tanmay244/strata/issues/28).
