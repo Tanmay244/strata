@@ -1,5 +1,7 @@
 package com.strata.store;
 
+import static com.strata.TestClients.OTHER;
+import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -219,37 +221,48 @@ abstract class StrataStoreContract {
 
   @Test
   void receiptIsFoundByOperationAndRequestId() {
-    assertTrue(store.saveReceipt("create-analysis", "req-1", "ana-1"));
+    assertTrue(store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-1"));
 
-    assertEquals("ana-1", store.findReceipt("create-analysis", "req-1").orElseThrow());
-    assertTrue(store.findReceipt("create-analysis", "req-2").isEmpty());
-    assertTrue(store.findReceipt("submit-evidence", "req-1").isEmpty());
+    assertEquals("ana-1", store.findReceipt(OWNER, "create-analysis", "req-1").orElseThrow());
+    assertTrue(store.findReceipt(OWNER, "create-analysis", "req-2").isEmpty());
+    assertTrue(store.findReceipt(OWNER, "submit-evidence", "req-1").isEmpty());
+  }
+
+  // AI-generated (Claude Code): S7 from docs/design/0002-per-client-scoping.md.
+  @Test
+  void receiptsOfDifferentClientsAreIndependent() {
+    assertTrue(store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-1"));
+    assertTrue(store.saveReceipt(OTHER, "create-analysis", "req-1", "ana-2"));
+
+    assertEquals("ana-1", store.findReceipt(OWNER, "create-analysis", "req-1").orElseThrow());
+    assertEquals("ana-2", store.findReceipt(OTHER, "create-analysis", "req-1").orElseThrow());
+    assertTrue(store.findReceipt("cli-third", "create-analysis", "req-1").isEmpty());
   }
 
   @Test
   void secondReceiptForTheSameRequestIsRefusedAndKeepsTheFirst() {
-    assertTrue(store.saveReceipt("create-analysis", "req-1", "ana-1"));
+    assertTrue(store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-1"));
 
-    assertFalse(store.saveReceipt("create-analysis", "req-1", "ana-2"));
-    assertEquals("ana-1", store.findReceipt("create-analysis", "req-1").orElseThrow());
+    assertFalse(store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-2"));
+    assertEquals("ana-1", store.findReceipt(OWNER, "create-analysis", "req-1").orElseThrow());
   }
 
   @Test
   void sameRequestIdIsIndependentPerOperation() {
-    assertTrue(store.saveReceipt("create-analysis", "req-1", "ana-1"));
-    assertTrue(store.saveReceipt("submit-evidence", "req-1", "ev-2"));
+    assertTrue(store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-1"));
+    assertTrue(store.saveReceipt(OWNER, "submit-evidence", "req-1", "ev-2"));
 
-    assertEquals("ev-2", store.findReceipt("submit-evidence", "req-1").orElseThrow());
+    assertEquals("ev-2", store.findReceipt(OWNER, "submit-evidence", "req-1").orElseThrow());
   }
 
   @Test
   void receiptsCreatedBeforeTheCutoffAreDeleted() {
-    store.saveReceipt("create-analysis", "req-1", "ana-1");
-    store.saveReceipt("create-analysis", "req-2", "ana-2");
+    store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-1");
+    store.saveReceipt(OWNER, "create-analysis", "req-2", "ana-2");
 
     assertEquals(0, store.purgeReceiptsBefore(Instant.now().minus(Duration.ofHours(1))));
     assertEquals(2, store.purgeReceiptsBefore(Instant.now().plus(Duration.ofHours(1))));
-    assertTrue(store.findReceipt("create-analysis", "req-1").isEmpty());
+    assertTrue(store.findReceipt(OWNER, "create-analysis", "req-1").isEmpty());
   }
 
   @Test

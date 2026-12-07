@@ -1,10 +1,12 @@
 package com.strata.controller;
 
+import com.strata.auth.TokenAuthFilter;
 import com.strata.dto.ComputeConsensusResponse;
 import com.strata.service.ConsensusService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -22,7 +24,8 @@ public class ConsensusController {
   /** Computes consensus for the evidence submitted to an analysis. */
   @PostMapping("/{analysisId}/consensus")
   public ResponseEntity<ComputeConsensusResponse> computeConsensus(
+      @RequestAttribute(TokenAuthFilter.CLIENT_ID_ATTRIBUTE) String clientId,
       @PathVariable String analysisId) {
-    return ResponseEntity.ok(service.computeConsensus(analysisId));
+    return ResponseEntity.ok(service.computeConsensus(clientId, analysisId));
   }
 }

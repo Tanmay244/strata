@@ -1,5 +1,6 @@
 package com.strata.service;
 
+import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -49,10 +50,12 @@ class ReceiptRaceTest {
 
   @Test
   void createAnalysisThatLosesTheRaceReplaysTheWinner() {
-    CreateAnalysisResponse winner = analyses.createAnalysis(createRequest("req-1", "Deploy?"));
+    CreateAnalysisResponse winner = analyses.createAnalysis(
+        OWNER, createRequest("req-1", "Deploy?"));
     hideReceiptOnce(AnalysisService.OPERATION, "req-1");
 
-    CreateAnalysisResponse loser = analyses.createAnalysis(createRequest("req-1", "Deploy?"));
+    CreateAnalysisResponse loser = analyses.createAnalysis(
+        OWNER, createRequest("req-1", "Deploy?"));
 
     assertTrue(loser.isReplayed());
     assertEquals(winner.getAnalysisId(), loser.getAnalysisId());
@@ -60,22 +63,22 @@ class ReceiptRaceTest {
 
   @Test
   void createAnalysisThatLosesTheRaceWithOtherBodyIsRejected() {
-    analyses.createAnalysis(createRequest("req-1", "Deploy?"));
+    analyses.createAnalysis(OWNER, createRequest("req-1", "Deploy?"));
     hideReceiptOnce(AnalysisService.OPERATION, "req-1");
 
     assertThrows(ConflictException.class,
-        () -> analyses.createAnalysis(createRequest("req-1", "Something else")));
+        () -> analyses.createAnalysis(OWNER, createRequest("req-1", "Something else")));
   }
 
   @Test
   void submitEvidenceThatLosesTheRaceForAnotherAnalysisIsRejected() {
     String first = openAnalysis("ana-1");
     String second = openAnalysis("ana-2");
-    evidence.submitEvidence(first, evidenceRequest("ev-req", "agent-a"));
+    evidence.submitEvidence(OWNER, first, evidenceRequest("ev-req", "agent-a"));
     hideReceiptOnce(EvidenceService.OPERATION, "ev-req");
 
     ResponseStatusException conflict = assertThrows(ResponseStatusException.class,
-        () -> evidence.submitEvidence(second, evidenceRequest("ev-req", "agent-a")));
+        () -> evidence.submitEvidence(OWNER, second, evidenceRequest("ev-req", "agent-a")));
 
     assertEquals(HttpStatus.CONFLICT, conflict.getStatusCode());
   }
@@ -83,26 +86,30 @@ class ReceiptRaceTest {
   @Test
   void finalizeThatLosesTheRaceForAnotherAnalysisIsRejected() {
     String first = openAnalysis("ana-1");
-    evidence.submitEvidence(first, evidenceRequest("ev-1", "agent-a"));
-    String firstConsensus = consensus.computeConsensus(first).getConsensusResultId();
-    decisions.finalizeDecision(first, finalizeRequest("dec-req", firstConsensus));
+    evidence.submitEvidence(OWNER, first, evidenceRequest("ev-1", "agent-a"));
+    String firstConsensus = consensus.computeConsensus(OWNER, first).getConsensusResultId();
+    decisions.finalizeDecision(OWNER, first, finalizeRequest("dec-req", firstConsensus));
     String second = openAnalysis("ana-2");
-    evidence.submitEvidence(second, evidenceRequest("ev-2", "agent-a"));
-    String secondConsensus = consensus.computeConsensus(second).getConsensusResultId();
+    evidence.submitEvidence(OWNER, second, evidenceRequest("ev-2", "agent-a"));
+    String secondConsensus = consensus.computeConsensus(OWNER, second).getConsensusResultId();
     hideReceiptOnce(DecisionService.OPERATION, "dec-req");
 
     assertThrows(ConflictException.class,
-        () -> decisions.finalizeDecision(second, finalizeRequest("dec-req", secondConsensus)));
+        () -> decisions.finalizeDecision(
+            OWNER, second, finalizeRequest("dec-req", secondConsensus)));
     assertTrue(store.findDecisionByAnalysis(second).isEmpty());
   }
 
   /** Makes the next lookup of this receipt miss, as if the winner had not committed yet. */
   private void hideReceiptOnce(String operation, String requestId) {
-    doReturn(Optional.empty()).doCallRealMethod().when(store).findReceipt(operation, requestId);
+    doReturn(Optional.empty())
+        .doCallRealMethod()
+        .when(store)
+        .findReceipt(OWNER, operation, requestId);
   }
 
   private String openAnalysis(String requestId) {
-    return analyses.createAnalysis(createRequest(requestId, "Deploy?")).getAnalysisId();
+    return analyses.createAnalysis(OWNER, createRequest(requestId, "Deploy?")).getAnalysisId();
   }
 
   private static CreateAnalysisRequest createRequest(String requestId, String topic) {

@@ -1,5 +1,6 @@
 package com.strata.service;
 
+import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -68,7 +69,7 @@ abstract class AtomicTransitionsContract {
   @Test
   void sameRequestIdSentConcurrentlyCreatesOneAnalysis() throws Exception {
     List<CreateAnalysisResponse> responses =
-        race(RACERS, i -> () -> analyses.createAnalysis(createRequest("req-same")));
+        race(RACERS, i -> () -> analyses.createAnalysis(OWNER, createRequest("req-same")));
 
     long created = responses.stream().filter(response -> !response.isReplayed()).count();
     assertEquals(1, created);
@@ -84,11 +85,11 @@ abstract class AtomicTransitionsContract {
       CountDownLatch start = new CountDownLatch(1);
       Future<Object> late = pool.submit(() -> {
         start.await();
-        return evidence.submitEvidence(analysisId, lateRequest);
+        return evidence.submitEvidence(OWNER, analysisId, lateRequest);
       });
       Future<ComputeConsensusResponse> result = pool.submit(() -> {
         start.await();
-        return consensus.computeConsensus(analysisId);
+        return consensus.computeConsensus(OWNER, analysisId);
       });
       start.countDown();
 
@@ -102,7 +103,7 @@ abstract class AtomicTransitionsContract {
   @Test
   void concurrentFinalizesWithDifferentRequestIdsFinalizeOnce() throws Exception {
     String analysisId = analysisWithEvidence("finalize", 1);
-    String consensusId = consensus.computeConsensus(analysisId).getConsensusResultId();
+    String consensusId = consensus.computeConsensus(OWNER, analysisId).getConsensusResultId();
 
     List<Throwable> failures = new ArrayList<>();
     List<Future<Object>> calls = new ArrayList<>();
@@ -111,7 +112,7 @@ abstract class AtomicTransitionsContract {
       FinalizeDecisionRequest request = finalizeRequest("dec-" + i, consensusId);
       calls.add(pool.submit(() -> {
         start.await();
-        return decisions.finalizeDecision(analysisId, request);
+        return decisions.finalizeDecision(OWNER, analysisId, request);
       }));
     }
     start.countDown();
@@ -129,11 +130,11 @@ abstract class AtomicTransitionsContract {
 
   @Test
   void receiptsOutliveTheServiceThatWroteThem() {
-    CreateAnalysisResponse first = analyses.createAnalysis(createRequest("req-restart"));
+    CreateAnalysisResponse first = analyses.createAnalysis(OWNER, createRequest("req-restart"));
 
     // A new service instance on the same store stands in for a restarted application.
     CreateAnalysisResponse replay =
-        new AnalysisService(store).createAnalysis(createRequest("req-restart"));
+        new AnalysisService(store).createAnalysis(OWNER, createRequest("req-restart"));
 
     assertTrue(replay.isReplayed());
     assertEquals(first.getAnalysisId(), replay.getAnalysisId());
@@ -143,8 +144,8 @@ abstract class AtomicTransitionsContract {
   private String analysisWithEvidence(String key, int minimumEvidenceCount) {
     CreateAnalysisRequest create = createRequest("ana-" + key);
     create.setMinimumEvidenceCount(minimumEvidenceCount);
-    String analysisId = analyses.createAnalysis(create).getAnalysisId();
-    evidence.submitEvidence(analysisId, evidenceRequest("ev-" + key, "agent-a"));
+    String analysisId = analyses.createAnalysis(OWNER, create).getAnalysisId();
+    evidence.submitEvidence(OWNER, analysisId, evidenceRequest("ev-" + key, "agent-a"));
     return analysisId;
   }
 
