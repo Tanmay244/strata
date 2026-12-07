@@ -8,3 +8,4 @@ target
 *.pem
 *.key
 secrets/
+gha-creds-*.json
