@@ -65,6 +65,8 @@ resource "google_service_account" "deployer" {
   account_id   = "strata-github-deploy"
   display_name = "Strata GitHub deployer"
   description  = "Short-lived GitHub Actions deployments through Workload Identity Federation."
+
+  depends_on = [google_project_service.bootstrap]
 }
 
 resource "google_service_account" "runtime" {
@@ -72,6 +74,8 @@ resource "google_service_account" "runtime" {
   account_id   = "strata-cloud-run"
   display_name = "Strata Cloud Run runtime"
   description  = "Runtime identity for the Strata Cloud Run service."
+
+  depends_on = [google_project_service.bootstrap]
 }
 
 resource "google_service_account_iam_member" "github_deployer" {

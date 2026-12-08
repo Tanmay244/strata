@@ -19,6 +19,9 @@ import org.springframework.web.server.ResponseStatusException;
  * this rule does not infer whether arbitrary natural-language sentences contradict one another.
  *
  * <p>AI-assisted; see docs/M4-AI-NOTES.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
  */
 @Service
 public class ConflictService {

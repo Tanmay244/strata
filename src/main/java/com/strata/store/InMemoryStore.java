@@ -29,6 +29,9 @@ import org.springframework.stereotype.Component;
  * <p>Evidence is indexed by analysis so reading one analysis does not scan all evidence (L11).
  * AI-assisted (Claude Code) for the W2 receipts, locking and index; see
  * docs/ai-usage/tushar-mittal.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
  */
 @Component
 @ConditionalOnProperty(name = "strata.store", havingValue = "memory", matchIfMissing = true)
