@@ -1,6 +1,6 @@
 # Iteration-2 release reports (`v2.0-iter2`)
 
-Evidence for the tagged second-iteration release. Regenerated from the green GitHub Actions
+Baseline evidence for the planned second-iteration release. Downloaded from the green GitHub Actions
 run on `main` at commit
 [`61946c6`](https://github.com/Tanmay244/strata/commit/61946c6)
 ("Document live API testing and deployment operations (#108)"), which is the tip of `main`
@@ -34,13 +34,19 @@ See also [`CI.md`](CI.md) for the per-job links.
 
 ## Tag
 
-After this change is merged to `main`, create the annotated tag on that merge commit:
+After this change is merged to `main`, confirm CI passes on the intended merge commit and
+create the annotated tag on that commit. Check that the checkout below still points to the
+intended commit before tagging:
 
 ```bash
-git checkout main && git pull
+git checkout main && git pull --ff-only
+git log -1 --format='%H %s'
 git tag -a v2.0-iter2 -m "Second iteration release"
 git push origin v2.0-iter2
 ```
 
-CI also runs on `v*` tags. Prefer tagging the merge commit that includes this `reports/release/`
-tree so the tag and the committed reports describe the same tree.
+CI also runs on `v*` tags. The committed reports above were generated for `61946c6`; the
+release-report PR changes only documentation and report files, leaving application source,
+tests and build configuration unchanged. The tagged merge commit includes these reports but
+has a different SHA. Confirm the tag-triggered CI succeeds and record its run URL in issue #28
+before closing the release task. Keep the published tag fixed rather than moving it to a later commit.

@@ -15,7 +15,7 @@ For the hosted service, see [Cloud deployment](#cloud-deployment), the
   Run it alone with `mvn checkstyle:check`.
 - Iteration-2 release report (clean): [`reports/release/checkstyle-result.xml`](reports/release/checkstyle-result.xml)
   with the matching CI and JaCoCo evidence under [`reports/release/`](reports/release/SUMMARY.md).
-  The second-iteration tag is **`v2.0-iter2`** (create/push on `main` after #28 merges).
+  The planned second-iteration tag is **`v2.0-iter2`** (create/push after the release-report PR merges).
 
 ## Build, run, test
 
