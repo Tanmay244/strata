@@ -752,14 +752,14 @@ under [`infra/`](infra/) and [`docs/deployment/runbook.md`](docs/deployment/runb
 workflow uses GitHub OIDC with Workload Identity Federation, not a stored service-account key.
 The service is deployed at **https://strata-ap7lxjmjva-uc.a.run.app** (Cloud Run service `strata`,
 `us-central1`, Cloud SQL PostgreSQL 16, database password in Secret Manager). The evidence is in
-the comments of issue [#49](https://github.com/Tanmay244/strata/issues/49) (the
-[deployment evidence](https://github.com/Tanmay244/strata/issues/49#issuecomment-7501906198) and a
-[step-by-step live API testing guide](https://github.com/Tanmay244/strata/issues/49#issuecomment-7502026267)
-with request bodies, expected responses and persistence checks, written by Dev Bahl): the deployment runs,
-the commit and revision each deployment used, and a live API check with two separate clients
-(missing token is `401`, a client cannot read another client's analysis, retries return the
+the comments of issue [#49](https://github.com/Tanmay244/strata/issues/49), written by Dev Bahl:
+the [deployment evidence](https://github.com/Tanmay244/strata/issues/49#issuecomment-7501906198)
+(the commit and revision each deployment used, and a live API check with two separate clients:
+missing token is `401`, a client cannot read another client's analysis, retries return the
 original records, and tokens, records and receipts survived the replacement of the Cloud Run
-revision).
+revision) and a
+[step-by-step live API testing guide](https://github.com/Tanmay244/strata/issues/49#issuecomment-7502026267)
+with request bodies, expected responses and persistence checks.
 
 - The deployment is **manual**. Merging into `main` does not deploy; run the "Deploy Strata"
   workflow (see the runbook). The version verified in #49 is commit `19dc9a0`.
