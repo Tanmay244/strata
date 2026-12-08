@@ -10,6 +10,12 @@ Both runs used Java 17.0.21.1 and Maven 3.9.11.
 | In-memory (default) | 43 | 0 | 0 | 0 |
 | PostgreSQL 16.14 (`postgres` profile) | 43 | 0 | 0 | 0 |
 
+After #90 merged, both stores again passed all 43 boundary cases on `main` at
+[`00cf4c7`](https://github.com/Tanmay244/strata/commit/00cf4c7fa65139665e0623b4f5bbe691436e0bbb),
+with zero failures, errors, or skips in either run. The Postgres rerun also passed all seven cases
+in `ClientScopingApiTest`. Flyway applied V1 to the fresh PostgreSQL 16.14 database before the
+tests ran.
+
 The suite starts Spring Boot on an ephemeral port and sends HTTP requests through the same
 controllers, authentication filter, and services in both runs. It covers registration, bearer
 authentication, and boundaries across all five analysis operations. Each test registers a client
@@ -39,5 +45,6 @@ mvn clean test -Dtest=ApiBoundaryTest
 
 The startup log shows the active `postgres` profile, the database connection, and the applied
 migration. Surefire writes the second result to the same XML path. The boundary suite exercises
-each store during one service run. Durable idempotency and per-client ownership landed in [#31](https://github.com/Tanmay244/strata/issues/31) and
+each store during one service run. Durable idempotency and per-client ownership landed in
+[#31](https://github.com/Tanmay244/strata/issues/31) and
 [#35](https://github.com/Tanmay244/strata/issues/35).
