@@ -36,12 +36,6 @@ variable "database_user" {
   default     = "strata_app"
 }
 
-variable "database_url" {
-  description = "JDBC URL expected by the persistence implementation."
-  type        = string
-  default     = ""
-}
-
 variable "secret_id" {
   description = "Secret Manager secret containing the application database password."
   type        = string

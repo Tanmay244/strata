@@ -38,7 +38,6 @@ jobs:
       TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
       TF_VAR_region: ${{ vars.GCP_REGION }}
       TF_VAR_database_tier: ${{ vars.CLOUD_SQL_TIER }}
-      TF_VAR_database_url: ${{ vars.STRATA_DATASOURCE_URL }}
       TF_VAR_runtime_service_account_email: ${{ vars.RUNTIME_SERVICE_ACCOUNT_EMAIL }}
     steps:
       - uses: actions/checkout@v4
@@ -59,11 +58,6 @@ jobs:
           test -n "$GCP_DEPLOYER_SERVICE_ACCOUNT"
           test -n "$TF_VAR_database_tier"
           test -n "$TF_VAR_runtime_service_account_email"
-          if [ "$DEPLOY_OPERATION" = "deploy" ]; then
-            test -n "$TF_VAR_database_url"
-          fi
-        env:
-          DEPLOY_OPERATION: ${{ inputs.operation }}
 
       - uses: google-github-actions/auth@v3
         with:
