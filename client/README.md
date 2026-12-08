@@ -39,7 +39,9 @@ node client/strata.mjs register my-laptop --base-url https://strata.example --pr
 node client/strata.mjs run client/examples/reviews.json --base-url https://strata.example --profile ../strata-demo-profile.json
 ```
 
-Replace `https://strata.example` in both commands with the deployed service's HTTPS base URL.
+Replace `https://strata.example` in both commands with the deployed service's HTTPS base URL. The
+course deployment is at `https://strata-ap7lxjmjva-uc.a.run.app` (see "Cloud deployment" in the
+main README for what was verified and for how long it is kept).
 Keep the profile outside the repository. By default, registration saves the bearer token to
 `.strata-client.json` in your home directory. Each instance registers separately and sends its
 own bearer token, which the service uses to identify the caller. If you already have a token,

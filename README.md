@@ -177,9 +177,11 @@ The service defaults to in-memory stores; restarting it clears analyses, evidenc
 consensus results, and clients. Store interfaces and PostgreSQL JDBC implementations have landed
 under issue #29, Flyway schema migrations under #30, and durable idempotency and atomic
 transitions under #31, and real-database integration tests under #32. The default setup still
-provides no durable data; use the `postgres` profile for that. Deployment workflow, Terraform, and runbook scaffolding are available, but a
-working Cloud Run deployment still depends on completing persistence, issue #49, and authorized
-GCP setup. No verified public service URL is available yet.
+provides no durable data; use the `postgres` profile for that. The service is deployed to Google
+Cloud Run (region `us-central1`, `postgres` profile, Cloud SQL for PostgreSQL) and answers
+at **https://strata-ap7lxjmjva-uc.a.run.app**. Every endpoint except `POST /clients` needs a bearer
+token, so a request without one returns `401 {"error":"Missing or invalid token"}`. See "Cloud
+deployment" below for what was verified.
 
 ## Authentication and client identity
 
@@ -748,6 +750,20 @@ Local build and test require Java 17 and Maven 3.9+; cloud deployment has separa
 Terraform configuration, a manual deploy/destroy workflow, and the credential-safe runbook are
 under [`infra/`](infra/) and [`docs/deployment/runbook.md`](docs/deployment/runbook.md). The
 workflow uses GitHub OIDC with Workload Identity Federation, not a stored service-account key.
-The Dockerfile and initial PostgreSQL stores have landed. Deployment still depends on the
-remaining W2 schema, durable-idempotency, and database-test work, plus verified GCP configuration;
-no public service URL is available yet.
+The service is deployed at **https://strata-ap7lxjmjva-uc.a.run.app** (Cloud Run service `strata`,
+`us-central1`, Cloud SQL PostgreSQL 16, database password in Secret Manager). The evidence is in
+the comments of issue [#49](https://github.com/Tanmay244/strata/issues/49), written by Dev Bahl:
+the [deployment evidence](https://github.com/Tanmay244/strata/issues/49#issuecomment-7501906198)
+(the commit and revision each deployment used, and a live API check with two separate clients:
+missing token is `401`, a client cannot read another client's analysis, retries return the
+original records, and tokens, records and receipts survived the replacement of the Cloud Run
+revision) and a
+[step-by-step live API testing guide](https://github.com/Tanmay244/strata/issues/49#issuecomment-7502026267)
+with request bodies, expected responses and persistence checks.
+
+- The deployment is **manual**. Merging into `main` does not deploy; run the "Deploy Strata"
+  workflow (see the runbook). The version verified in #49 is commit `19dc9a0`.
+- The URL works only while the deployment exists. The workflow can also destroy it (operation
+  `destroy`), and the runbook describes how to bring it back, so check the URL before relying on it.
+- Registration is open, so anyone can create a client on this deployment. Use a separate client
+  per person or machine and do not put real data in it.
