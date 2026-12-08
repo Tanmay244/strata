@@ -5,9 +5,7 @@ import com.strata.dto.DetectConflictsResponse;
 import com.strata.service.ConflictService;
 import java.math.BigDecimal;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestAttribute;
@@ -72,12 +70,5 @@ public class ConflictController {
       }
     }
     return lastWasDigit;
-  }
-
-  /** Returns a structured error for M4 without changing other milestones' error handling. */
-  @ExceptionHandler(ResponseStatusException.class)
-  public ResponseEntity<ProblemDetail> handleConflictError(ResponseStatusException ex) {
-    return ResponseEntity.status(ex.getStatusCode())
-        .body(ProblemDetail.forStatusAndDetail(ex.getStatusCode(), ex.getReason()));
   }
 }
