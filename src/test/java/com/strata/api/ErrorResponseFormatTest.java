@@ -122,7 +122,7 @@ class ErrorResponseFormatTest {
 
   // AI-generated (Claude Code): B2 for Finalize Decision, docs/partitions/api/finalize-decision.md.
   @Test
-  @DisplayName("E11 | Malformed JSON to Finalize Decision is 400")
+  @DisplayName("B2, E11 | Malformed JSON to Finalize Decision is 400")
   void malformedJsonOnFinalizeDecisionIsBadRequest() {
     String analysisId = createAnalysis();
 

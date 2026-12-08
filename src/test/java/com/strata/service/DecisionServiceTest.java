@@ -26,6 +26,7 @@ import com.strata.store.InMemoryStore;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -213,6 +214,7 @@ class DecisionServiceTest {
 
   // AI-generated (Claude Code): T4 and T9 from docs/partitions/api/finalize-decision.md.
   @Test
+  @DisplayName("T4 | A threshold of 1.0 succeeds when the consensus score is also 1.0")
   void acceptsThresholdOfOneWhenTheScoreIsOne() {
     ConsensusResult perfect = new ConsensusResult();
     perfect.setConsensusResultId(CONSENSUS_ID);
@@ -229,6 +231,7 @@ class DecisionServiceTest {
   }
 
   @Test
+  @DisplayName("T9 | A NaN threshold is rejected with 400 and nothing is saved")
   void rejectsNanThreshold() {
     assertThrows(
         InvalidRequestException.class,

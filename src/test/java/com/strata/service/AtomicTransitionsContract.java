@@ -138,7 +138,7 @@ abstract class AtomicTransitionsContract {
 
   // AI-generated (Claude Code): I5 from docs/partitions/api/finalize-decision.md.
   @Test
-  @DisplayName("A3 | Eight identical concurrent finalizes give one decision and no error")
+  @DisplayName("I5, A3 | Eight identical concurrent finalizes give one decision and no error")
   void identicalConcurrentFinalizesGiveOneDecision() throws Exception {
     String analysisId = analysisWithEvidence("identical", 1);
     String consensusId = consensus.computeConsensus(OWNER, analysisId).getConsensusResultId();

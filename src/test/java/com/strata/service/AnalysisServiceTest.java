@@ -20,6 +20,7 @@ import com.strata.model.Analysis;
 import com.strata.model.AnalysisStatus;
 import com.strata.store.InMemoryStore;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -167,6 +168,7 @@ class AnalysisServiceTest {
 
   // AI-generated (Claude Code): T2 and D1 from docs/partitions/api/create-analysis.md.
   @Test
+  @DisplayName("T2 | A whitespace-only topic is rejected with 400")
   void rejectsWhitespaceOnlyTopic() {
     assertThrows(
         InvalidRequestException.class,
@@ -175,6 +177,7 @@ class AnalysisServiceTest {
   }
 
   @Test
+  @DisplayName("D1 | An omitted description is accepted and stored as null")
   void omittedDescriptionIsStoredAsNull() {
     CreateAnalysisRequest withoutDescription = request("req-1", "topic", 1);
     withoutDescription.setDescription(null);
