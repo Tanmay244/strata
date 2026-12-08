@@ -8,19 +8,23 @@ This file covers iteration 2, workstream W2 (persistence, issues #29 to #33).
 
 | Tool | Source / version | Total tokens (input + output) | How measured |
 | --- | --- | --- | --- |
-| Claude Code (desktop app) | `claude-opus-5-5` | TODO(Tushar): fill in from `/cost` before merge | `/cost` |
+| Claude Code (desktop app) | `claude-opus-5-5` | 70,818,364 (517,324 new input + 70,103,469 cached input + 197,571 output) | Summed from the `usage` fields in the Claude Code session log, one count per API response |
 
-Human review: TODO(Tushar): describe what you read and re-ran yourself before approving each PR.
+Almost all of the input total is cached context: the conversation is re-read on every call and
+billed as cache reads. The W2 work ran in one session, so the counts are split by phase, not by
+issue. Review of Dev's #92 in the same session (984,412 tokens) is W5 work and is not counted here.
+
+Human review: every W2 PR was reviewed and approved by another team member before it merged.
+Siri Du approved and merged #85, #87, #88 and #89. Dev Bahl reviewed #90 (the re-land of #86)
+and his comment that idempotency receipts were not yet persisted was fixed before approval.
 
 ## Sessions
 
 | Date | Tool | Purpose | Files touched | Tokens | Key prompts |
 | --- | --- | --- | --- | --- | --- |
-| 2026-12-07 | Claude Code | #29: `StrataStore` interface, Postgres stores, store contract tests | `store/StrataStore.java`, `store/JdbcStrataStore.java`, `store/JdbcClientStore.java`, `store/InMemory*Store.java`, `common/Timestamps.java`, services (constructor type), `application*.properties`, `pom.xml`, `store/*Contract*.java` | TODO | "Lets start each one and post PRs for each" (with the W2 plan for #29 to #33) |
-| 2026-12-07 | Claude Code | #30: Flyway migration, docker-compose, README | `db/migration/V1__create_tables.sql`, `docker-compose.yml`, `README.md`, `pom.xml` | TODO | same session |
-| 2026-12-07 | Claude Code | #31: receipts in the store, analysis locking (L5), evidence index and receipt retention (L11) | `store/*`, `service/AnalysisService.java`, `EvidenceService.java`, `ConsensusService.java`, `DecisionService.java`, `common/ReceiptTakenException.java`, `StrataApplication.java`, tests | TODO | same session |
-| 2026-12-07 | Claude Code | #32: tests against a real Postgres (Testcontainers or a local database) | `PostgresTestDatabase.java`, `Postgres*Test.java`, `docs/testing/external-integration.md` | TODO | same session |
-| 2026-12-07 | Claude Code | #33: partition docs and unit tests for store, receipts and models | `docs/partitions/units/StrataStore.md`, `IdempotencyReceipts.md`, `Models.md`, `EvidenceOrderingTest.java`, `TimestampsTest.java`, `ReceiptExpiryTest.java`, display names on the contract tests | TODO | same session |
+| 2026-12-07 | Claude Code | Implement #29 to #33 and open the five stacked PRs (#85 to #89): `StrataStore` and Postgres stores (#29), Flyway migration and docker-compose (#30), receipts in the store with analysis locking, L5 and L11 (#31), real-Postgres tests (#32), partition docs and unit tests (#33) | `store/*`, `common/Timestamps.java`, `common/ReceiptTakenException.java`, services, `StrataApplication.java`, `application*.properties`, `pom.xml`, `db/migration/V1__create_tables.sql`, `docker-compose.yml`, `README.md`, tests, `docs/testing/external-integration.md`, `docs/partitions/units/*.md` | 50,776,152 (219,959 new input, 50,398,771 cached, 157,422 output) | "Lets start each one and post PRs for each" (with the W2 plan for #29 to #33) |
+| 2026-12-07 | Claude Code | Keep the stack mergeable: SpotBugs and PMD fixes after #73, rebases onto main, README conflicts on #90, #87, #88, Dev's review comment on #90, CI reruns after Maven Central rate limits | same files, mostly `README.md` | 19,300,370 (147,515 new input, 19,115,854 cached, 37,001 output) | "can you update all the branches", "just push it", "its merged, rebase and merge #87 now" |
+| 2026-12-07 | Claude Code | Fill in this log | `docs/ai-usage/tushar-mittal.md` | 741,842 (149,850 new input, 588,844 cached, 3,148 output), counted up to this edit | "i still have to do the ai thing" |
 
 ## Code marked as AI-generated or AI-assisted
 
