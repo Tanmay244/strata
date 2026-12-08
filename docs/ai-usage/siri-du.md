@@ -22,6 +22,9 @@ prompt cache on each request; 98% of input tokens came from cache). Estimated co
 requests, 55m 46s of API time over a wall-clock span of 18 days 7 hours (one long session,
 2026-11-19 to 2026-12-07). `/cost` counts this computer only.
 
+The totals above were read from `/cost` before #95 and #39 were done, so they do not include that
+work.
+
 Human review: every change was read by me before the commit. I ran `mvn clean verify` on the L1,
 L2 and L3 changes myself. For #34 and #35 the AI ran it first and I re-ran it. For the review of
 Tushar's PRs #88 and #89 the AI ran them against a real Postgres through Docker on my machine and I
@@ -47,6 +50,8 @@ above covers all of them.
 | 2026-12-07 | Claude Code | Reviewed Tushar's persistence stack #85 to #89: read the diffs, ran each build with Docker against a real Postgres 16. Found that the 39 Postgres tests are skipped in GitHub CI (Docker API version too old for Testcontainers) and that #35 needed two seeded clients in the test database | review comments only | in total above | "let's review 88 and 89"; "告诉我哪些是可以直接点 approve and merge" |
 | 2026-12-07 | Claude Code | Re-landed the Flyway migration on `main` after #86 was merged into a stacked branch by mistake (cherry-pick, diff compared with #86) | `V1__create_tables.sql`, `docker-compose.yml`, `pom.xml`, `README.md` (PR #90) | in total above | "确认方案 A" |
 | 2026-12-07 | Claude Code | #35: design note, then per-client request ids and private analyses; adapted Tushar's Postgres tests to the new signatures | `docs/design/0002-per-client-scoping.md`, five services and controllers, `Analysis`, `StrataStore` and both stores, `TestClients.java`, `ClientScopingServiceTest.java`, `ClientScopingApiTest.java`, README (PR #93) | in total above | "开始35"; "push" |
+| 2026-12-07 | Claude Code | Found why the 39 Postgres tests were skipped in CI (Testcontainers 1.19.8 speaks Docker API 1.32, the runner needs 1.40 or newer) and bumped it; confirmed in the CI log that all five Postgres test classes ran, `Skipped: 0` | `pom.xml` (PR #95) | not in the total above | "我们先改这个a"; "我没太懂...再讲清楚点" |
+| 2026-12-07 | Claude Code | #39 (L7): one `{"error": "..."}` body for every endpoint; format test over HTTP, handler tests, partition document, README and Postman updates | `GlobalExceptionHandler.java`, `ConflictController.java`, `ErrorResponseFormatTest.java`, `GlobalExceptionHandlerTest.java`, `docs/partitions/api/error-responses.md`, `README.md`, `postman/Strata.postman_collection.json` (PR for #39) | not in the total above | "确认格式选 {\"error\": \"message\"}，我就开始做 #39" |
 | 2026-12-07 | Claude Code | AI markers on the classes changed for #35, and this update of the log | class Javadocs, `docs/ai-usage/siri-du.md` | in total above | "补充 ai usage log" |
 
 ## Code marked as AI-generated
@@ -68,6 +73,7 @@ Markers are in the PR listed; files are on `main` once that PR has merged (#61, 
 | `src/test/java/com/strata/controller/AnalysisControllerTest.java` | `AI-generated (Claude Code)` in the class comment | #65 |
 | the five services, five controllers, `Analysis`, `StrataStore`, `InMemoryStore`, `JdbcStrataStore` | `W3 per-client ownership and request ids (#35) AI-assisted (Claude Code)` in the class Javadoc | this PR (the code itself is in #93) |
 | `StrataStoreContract.receiptsOfDifferentClientsAreIndependent` | `// AI-generated (Claude Code)` comment | #93 |
+| `GlobalExceptionHandler.java`, `ErrorResponseFormatTest.java`, `GlobalExceptionHandlerTest` (three new tests), `docs/partitions/api/error-responses.md` | `AI-assisted` or `AI-generated (Claude Code)` in the class Javadoc or test comment | #39 |
 
 ## What the AI got wrong, and how I caught it
 
@@ -87,3 +93,6 @@ Markers are in the PR listed; files are on `main` once that PR has merged (#61, 
 - The first version of #35 broke Tushar's Postgres tests through a foreign key on the owner. The
   AI found it only by running those tests against a real Postgres; the fix seeds the two test
   clients.
+- My first version of the unified error handler replaced the reason a service threw with a generic
+  one (`Not Found` instead of `Analysis does not exist`). The new format test caught it before the
+  PR; the fix reads the reason from the exception.
