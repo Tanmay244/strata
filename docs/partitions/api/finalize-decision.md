@@ -22,7 +22,9 @@ later check must make every earlier check pass.
 2. `requestId` present (400)
 3. `consensusResultId` present (400)
 4. `minimumConfidenceThreshold` in range (400)
-5. replay of a known `requestId` from this client returns the original decision (200)
+5. replay of a known `requestId` from this client, before any ownership check: the same
+   analysis and body returns the original decision (200); a different analysis,
+   `consensusResultId` or threshold returns 409
 6. analysis exists and was created by this client (404 otherwise, with the unknown-id text)
 7. analysis not already FINALIZED (409)
 8. a consensus result exists for the analysis (422)
@@ -76,7 +78,7 @@ conflict (I4).
 | requestId | I2 | seen before, **different analysisId** | invalid | retry aimed at another analysis | 409 | `repeatedRequestIdForDifferentAnalysisIsRejected` |
 | requestId | I3 | seen before, different `consensusResultId` | invalid | retry with another consensus id | 409 | `repeatedRequestIdWithDifferentConsensusResultIdIsRejected` |
 | requestId | I4 | seen before, different threshold | invalid | retry with another threshold | 409 | `repeatedRequestIdWithDifferentThresholdIsRejected`, `repeatedRequestIdThatAddsThresholdIsRejected` |
-| requestId | I5 | two calls with the same new `requestId` at the same moment | valid | concurrent retry | one decision only | `ReceiptRaceTest.finalizeThatLosesTheRaceForAnotherAnalysisIsRejected`; `AtomicTransitionsContract.concurrentFinalizesWithDifferentRequestIdsFinalizeOnce` (runs on both stores, finding L5) |
+| requestId | I5 | two identical calls (same `requestId`, same body) at the same moment | valid | concurrent retry | one decision only | **no test yet.** `ReceiptRaceTest.finalizeThatLosesTheRaceForAnotherAnalysisIsRejected` uses a different analysis, and `AtomicTransitionsContract.concurrentFinalizesWithDifferentRequestIdsFinalizeOnce` uses different request ids |
 
 ## Client and ownership
 
@@ -86,9 +88,13 @@ conflict (I4).
 | client | K2 | owner of the analysis | valid | analysis created by the caller | as in the tables above | `ClientScopingServiceTest.ownerCanUseEveryOperation` |
 | client | K3 | another client | invalid | analysis created by someone else | 404, same text as an unknown id; the analysis is not changed | `ClientScopingServiceTest.otherClientIsTreatedLikeAnUnknownId`, `rejectedStrangerCallLeavesTheAnalysisUntouched`, `ClientScopingApiTest.strangerGetsTheSameAnswerAsForAnUnknownId`, `ownerKeepsWorkingAfterStrangerIsRejected` |
 | client | K4 | two clients, same `requestId`, own analyses | valid | `d1` from both | 200 for each, two different `decisionId`s | `ClientScopingServiceTest.sameDecisionRequestIdFromTwoClients` |
-| client | K5 | another client sends the owner's `requestId` | invalid | owner's `d1` against the owner's analysis | 404, never the owner's decision | `ClientScopingServiceTest.strangerReusingAnOwnersRequestIdGetsNotFound` (Submit Evidence; Finalize uses the same lookup) |
+| client | K5 | another client sends the owner's `requestId` after the owner has finalized | invalid | owner's `d1` against the owner's analysis | 404, never the owner's decision | **no test yet for Finalize.** Submit Evidence is covered by `ClientScopingServiceTest.strangerReusingAnOwnersRequestIdGetsNotFound`. `ClientScopingApiTest.ownerKeepsWorkingAfterStrangerIsRejected` sends the stranger's request before the owner has finalized, so it does not cover this |
 
 ## Open questions for the team
 
 1. **T4:** with threshold 1.0 and a score of 0.9999, the call fails with 422. This is correct,
    but confirm the team wants "equal passes" (T7) rather than "equal fails".
+
+## To add in the follow-up test PR (#41, part B)
+- **I5:** two identical Finalize calls at the same moment give one decision and one replay.
+- **K5:** after the owner has finalized, another client sending the same `requestId` gets 404.
