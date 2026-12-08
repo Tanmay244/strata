@@ -120,6 +120,18 @@ class ErrorResponseFormatTest {
     assertError(response, HttpStatus.BAD_REQUEST);
   }
 
+  // AI-generated (Claude Code): B2 for Finalize Decision, docs/partitions/api/finalize-decision.md.
+  @Test
+  @DisplayName("E11 | Malformed JSON to Finalize Decision is 400")
+  void malformedJsonOnFinalizeDecisionIsBadRequest() {
+    String analysisId = createAnalysis();
+
+    var response = http.exchange(ANALYSES + "/" + analysisId + "/decision", HttpMethod.POST,
+        new HttpEntity<>("{not json", withJson(token)), JsonNode.class);
+
+    assertError(response, HttpStatus.BAD_REQUEST);
+  }
+
   @Test
   @DisplayName("E12 | A wrong method is 405 and keeps the Allow header")
   void wrongMethodIsNotAllowed() {

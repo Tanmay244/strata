@@ -36,7 +36,7 @@ later check must make every earlier check pass.
 | Input | Id | Partition | Valid? | Representative / boundary values | Expected | Test(s) |
 | --- | --- | --- | --- | --- | --- | --- |
 | body | B1 | missing (null) | invalid | no body | 400 | `rejectsNullBody` |
-| body | B2 | malformed JSON or not an object | invalid | `not-json` | 400 | no test yet (controller level) |
+| body | B2 | malformed JSON or not an object | invalid | `not-json` | 400 | `ErrorResponseFormatTest.malformedJsonOnFinalizeDecisionIsBadRequest` |
 | requestId | R1 | missing or blank | invalid | null, `""` | 400 | `rejectsMissingRequestId` |
 | consensusResultId | C1 | missing or blank | invalid | null, `""` | 400 | `rejectsMissingConsensusResultId` |
 
@@ -49,13 +49,13 @@ threshold fails"; a score exactly equal to the threshold passes.
 | --- | --- | --- | --- | --- | --- | --- |
 | threshold | T1 | below range | invalid | -0.1 | 400 | `rejectsThresholdOutOfRange` |
 | threshold | T2 | above range | invalid | 1.1, 1.5 | 400 | `rejectsThresholdOutOfRange` (1.5) |
-| threshold | T3 | at lower bound | valid | 0.0 | 200 | no test yet |
-| threshold | T4 | at upper bound | valid | 1.0 | 200 only if consensus score is 1.0, else 422 | no test yet |
+| threshold | T3 | at lower bound | valid | 0.0 | 200 | `ApiBoundaryTest.finalizeDecisionThresholdBoundary` (case D3, threshold 0) |
+| threshold | T4 | at upper bound | valid | 1.0 | 200 only if consensus score is 1.0, else 422 | 200 with score 1.0: `acceptsThresholdOfOneWhenTheScoreIsOne`; 422 below it: `ApiBoundaryTest.finalizeDecisionThresholdBoundary` (case D5, threshold 1 with score 0.5625) |
 | threshold | T5 | omitted | valid | null | 200, no threshold check | `skipsThresholdCheckWhenNotSupplied` |
 | threshold | T6 | consensus score above threshold | valid | score 0.67, threshold 0.5 | 200 | `finalizesDecisionFromConsensus` |
 | threshold | T7 | consensus score equal to threshold | valid | score 0.67, threshold 0.67 | 200 | `acceptsScoreExactlyAtThreshold` |
 | threshold | T8 | consensus score below threshold | invalid | score 0.67, threshold 0.9 | 422, analysis stays READY | `rejectsConfidenceBelowThreshold` |
-| threshold | T9 | not a number (NaN) | invalid | NaN | 400 | no test yet; JSON cannot carry NaN, so this is a unit-level case only |
+| threshold | T9 | not a number (NaN) | invalid | NaN | 400 | `rejectsNanThreshold` (unit level only: JSON cannot carry NaN) |
 
 The threshold the client sent is kept on the decision, so a retry with a different threshold is a
 conflict (I4).
