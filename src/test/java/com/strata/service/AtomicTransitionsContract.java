@@ -11,7 +11,9 @@ import com.strata.dto.ComputeConsensusResponse;
 import com.strata.dto.CreateAnalysisRequest;
 import com.strata.dto.CreateAnalysisResponse;
 import com.strata.dto.FinalizeDecisionRequest;
+import com.strata.dto.FinalizeDecisionResponse;
 import com.strata.dto.SubmitEvidenceRequest;
+import com.strata.model.AnalysisStatus;
 import com.strata.store.StrataStore;
 import java.util.ArrayList;
 import java.util.List;
@@ -132,6 +134,23 @@ abstract class AtomicTransitionsContract {
     assertEquals(RACERS - 1, failures.size());
     failures.forEach(failure -> assertInstanceOf(ConflictException.class, failure));
     assertTrue(store.findDecisionByAnalysis(analysisId).isPresent());
+  }
+
+  // AI-generated (Claude Code): I5 from docs/partitions/api/finalize-decision.md.
+  @Test
+  @DisplayName("I5, A3 | Eight identical concurrent finalizes give one decision and no error")
+  void identicalConcurrentFinalizesGiveOneDecision() throws Exception {
+    String analysisId = analysisWithEvidence("identical", 1);
+    String consensusId = consensus.computeConsensus(OWNER, analysisId).getConsensusResultId();
+
+    List<FinalizeDecisionResponse> responses = race(RACERS,
+        i -> () -> decisions.finalizeDecision(
+            OWNER, analysisId, finalizeRequest("dec-same", consensusId)));
+
+    String decisionId = store.findDecisionByAnalysis(analysisId).orElseThrow().getDecisionId();
+    responses.forEach(response -> assertEquals(decisionId, response.getDecisionId()));
+    assertEquals(
+        AnalysisStatus.FINALIZED, store.findAnalysis(analysisId).orElseThrow().getStatus());
   }
 
   @Test
