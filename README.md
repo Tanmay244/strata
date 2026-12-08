@@ -723,6 +723,14 @@ via commit `Co-Authored-By` tags (M1, M2) or per-milestone notes files.
 Token counts per tool session are recorded in the per-milestone notes files where available.
 For Iteration 2 W6 testing, see [Shun Yan’s usage log](docs/ai-usage/shun-yan.md).
 
+### Iteration 2 (per person)
+
+Iteration 2 usage is one file per teammate under
+[`docs/ai-usage/`](docs/ai-usage/README.md). Each file must use real token counts from the
+tool (no estimates). The roll-up lists who has filled totals and which source markers to
+expect. Add a new file from [`docs/ai-usage/TEMPLATE.md`](docs/ai-usage/TEMPLATE.md) if
+yours is missing.
+
 ## Project management
 
 Tasks for the second iteration are tracked on the public GitHub Project board
