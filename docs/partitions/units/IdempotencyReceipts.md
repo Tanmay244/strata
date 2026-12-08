@@ -48,3 +48,4 @@ AI-assisted (Claude Code); see `docs/ai-usage/tushar-mittal.md`.
 | --- | --- | --- | --- | --- | --- | --- |
 | Evidence and consensus at once | A1 | Both start together, 20 rounds | Yes | minimum count 1, one existing piece of evidence | Evidence accepted and counted (2), or rejected with `409` and not counted (1); never accepted but uncounted | `AtomicTransitionsContract.evidenceRacingConsensusIsEitherCountedOrRejected` |
 | Finalizes at once | A2 | Eight different requestIds | Yes | `dec-0` … `dec-7` | One succeeds; seven get `409`; one decision stored | `AtomicTransitionsContract.concurrentFinalizesWithDifferentRequestIdsFinalizeOnce` |
+| Finalizes at once | A3 | Eight identical calls (same `requestId`, same body) | Yes | `dec-same` | Every call answers with the same decision; no error; one decision stored | `AtomicTransitionsContract.identicalConcurrentFinalizesGiveOneDecision` |

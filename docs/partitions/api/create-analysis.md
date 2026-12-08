@@ -49,7 +49,7 @@ author. See `docs/ai-usage/`.
 | Input | Id | Partition | Valid? | Representative / boundary values | Expected | Test(s) |
 | --- | --- | --- | --- | --- | --- | --- |
 | topic | T1 | missing | invalid | null | 400 | `rejectsMissingTopic` |
-| topic | T2 | blank | invalid | `""` (`" "` is blank too) | 400 | `rejectsMissingTopic` (`" "` has no test yet) |
+| topic | T2 | blank | invalid | `""` (`" "` is blank too) | 400 | `rejectsMissingTopic`, `rejectsWhitespaceOnlyTopic` (`"   "`) |
 | topic | T3 | non-blank | valid | `topic` | 201 | `createsOpenAnalysis` |
 | topic | T4 | very long | unspecified | 10,000 characters | no maximum in the code | no test yet; needs a team decision (see below) |
 
@@ -57,7 +57,7 @@ author. See `docs/ai-usage/`.
 
 | Input | Id | Partition | Valid? | Representative / boundary values | Expected | Test(s) |
 | --- | --- | --- | --- | --- | --- | --- |
-| description | D1 | omitted or null | valid | null | 201, stored as null | no test yet (the test helper always sends `desc`) |
+| description | D1 | omitted or null | valid | null | 201, stored as null | `omittedDescriptionIsStoredAsNull` |
 | description | D2 | present | valid | `desc` | 201, stored | `createsOpenAnalysis` |
 
 ## minimumEvidenceCount

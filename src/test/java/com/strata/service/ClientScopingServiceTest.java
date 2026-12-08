@@ -207,6 +207,27 @@ class ClientScopingServiceTest {
     assertEquals(1, store.findEvidenceByAnalysis(analysisId).size());
   }
 
+  // AI-generated (Claude Code): K5 from docs/partitions/api/finalize-decision.md.
+  @Test
+  @DisplayName("K5 | After the owner has finalized, another client reusing the requestId gets 404")
+  void strangerReusingFinalizedRequestIdGetsNotFound() {
+    String analysisId = readyAnalysis(OWNER, "k5");
+    String consensusId = consensus.computeConsensus(OWNER, analysisId).getConsensusResultId();
+    var finalized =
+        decisions.finalizeDecision(OWNER, analysisId, finalizeRequest("d-k5", consensusId));
+
+    assertThrows(ResourceNotFoundException.class,
+        () -> decisions.finalizeDecision(OTHER, analysisId, finalizeRequest("d-k5", consensusId)));
+
+    assertEquals(
+        finalized.getDecisionId(),
+        store.findDecisionByAnalysis(analysisId).orElseThrow().getDecisionId());
+    assertEquals(
+        finalized.getDecisionId(),
+        decisions.finalizeDecision(OWNER, analysisId, finalizeRequest("d-k5", consensusId))
+            .getDecisionId());
+  }
+
   /** Creates an analysis for the client with two accepted, disagreeing pieces of evidence. */
   private String readyAnalysis(String clientId, String prefix) {
     String analysisId =
