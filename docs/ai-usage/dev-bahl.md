@@ -1,46 +1,48 @@
 # AI usage: Dev Bahl
 
-I used Codex for my iteration-2 W5 work and related reviews on 6–7 December 2026
-(America/New_York). My earlier M5 work is documented in
+I used GitHub Copilot and Codex for my iteration-2 W5 work and related reviews.
+My earlier M5 work is documented in
 [`docs/m5-ai-usage.md`](../m5-ai-usage.md).
 
 ## Summary
 
-| Tool | Recorded model / version | Total tokens (input + output) | How measured |
+| Tool | Source / version | Total tokens (input + output) | How measured |
 | --- | --- | ---: | --- |
-| OpenAI Codex | `gpt-6-astra`; client `0.166.0` | 51,103,631 | Cumulative `total_token_usage` in this conversation's local Codex session log |
+| GitHub Copilot | `gpt-6-luna`, `copilot-search-a` | 64,958,566 | Sum of 532 unique iteration-2 `session.usage_record` entries |
+| OpenAI Codex | `gpt-6-astra`; client `0.166.0` | 51,103,631 | Recorded cumulative `total_token_usage` checkpoint |
 
-| Recorded counter | Tokens |
-| --- | ---: |
-| Input | 50,991,910 |
-| Cached input (included in input) | 50,391,552 |
-| Output | 111,721 |
-| **Total: input + output** | **51,103,631** |
+| Recorded counter | GitHub Copilot | Codex |
+| --- | ---: | ---: |
+| Input, including cache | 64,418,284 | 50,991,910 |
+| Cache read / cached input, included above | 62,920,364 | 50,391,552 |
+| Cache write, included above | 1,483,873 | 0 |
+| Output | 540,282 | 111,721 |
+| **Total: input + output** | **64,958,566** | **51,103,631** |
 
-Session started 7 December 2026 at 14:37 EST. Measurement checkpoint:
-7 December 2026 at 21:01:29 EST (`2026-12-08T02:01:29.320Z`). Counts come from the
-`token_count` event's cumulative `total_token_usage` object in the local
-`~/.codex/sessions/2026/12/07/rollout-*.jsonl` log, matched to this conversation.
-Cached input is already part of input and is not added again. These are session totals,
-not separate totals for each task below; work before this session is outside this measurement.
+I read these figures from the local session logs. For Copilot, I summed `inputTokens` and
+`outputTokens` from the iteration-2 usage entries in `events.jsonl`, checking uniqueness by
+source session and sequence number. For Codex, I used the cumulative `token_count` checkpoint
+at `2026-12-08T02:01:29.320Z` in the conversation's rollout log. Cache counters are already
+included in input, so I have not added them again. The totals cover the measured work in each
+tool rather than separate measurements for every task below.
 
-## Work sessions and contributions
+## Sessions
 
-The last column summarizes what I asked Codex to do. Dates use my local timezone
+The last column summarizes what I asked the tools to do. Dates use my local timezone
 (America/New_York).
 
-| Date | Purpose | Files or outputs | Prompt summary / direction |
-| --- | --- | --- | --- |
-| 2026-12-06–07 | Fix Compute Consensus behavior for L4, L6 and L13, then document and test its partitions | `ConsensusService.java`, service/controller/API/workflow tests, README and Postman notes ([#74](https://github.com/Tanmay244/strata/pull/74)); `docs/partitions/api/compute-consensus.md`, `docs/partitions/units/ConsensusService.md`, consensus tests ([#83](https://github.com/Tanmay244/strata/pull/83)) | Implement the assigned consensus work using the existing proposal, repository and previous progress; validate the behavior and prepare PRs |
-| 2026-12-06–07 | Package the application and check container builds in CI | `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml` ([#75](https://github.com/Tanmay244/strata/pull/75)) | Complete W5 container packaging and CI verification |
-| 2026-12-07 | Add cloud bootstrap, Terraform infrastructure and manual OIDC deployment workflow | `infra/bootstrap/`, `infra/terraform/`, `.github/workflows/deploy.yml`, `docs/deployment/runbook.md` ([#78](https://github.com/Tanmay244/strata/pull/78)) | Prepare deployment through repository-managed infrastructure and short-lived GitHub authentication |
-| 2026-12-07 | Finish API/proposal documentation and respond to Shun's review | README changes and review replies ([#77](https://github.com/Tanmay244/strata/pull/77)) | Read the review comments, make the requested changes, request review again, and check approval/CI before merging when authorized |
-| 2026-12-07 | Fix the Cloud Run PostgreSQL connection and deployment prerequisites | `pom.xml`, `infra/bootstrap/main.tf`, `infra/terraform/`, mocked Terraform tests, CI/deploy workflows, README and runbook ([#92](https://github.com/Tanmay244/strata/pull/92)) | Fix the repository configuration while project access and OIDC were being prepared; base decisions on the existing code and prior work |
-| 2026-12-07 | Review migration and real-database test changes | Review discussion on [#90](https://github.com/Tanmay244/strata/pull/90) and [#95](https://github.com/Tanmay244/strata/pull/95); no authorship claimed for those implementations | Read assigned PRs, inspect actual test results, comment when needed and approve only after verification; merge #95 when explicitly requested |
-| 2026-12-07 | Guide infrastructure setup and verify the real deployment | Cloud Shell instructions, read-only resource/log checks, authorized GitHub deployment, private API verification script, sanitized evidence in [#49](https://github.com/Tanmay244/strata/issues/49) | Check that deployment provisioned the intended resources, verify the API and persistence, estimate costs, and record deployment/destroy instructions |
-| 2026-12-07 | Review the additional finalization and boundary tests | [#98 review](https://github.com/Tanmay244/strata/pull/98#pullrequestreview-6232752303); no implementation changes | Check the requested review and identify anything that still prevents approval |
-| 2026-12-07 | Document repeatable W5 verification and maintain progress context | [W5 test guide](https://github.com/Tanmay244/strata/issues/49#issuecomment-7502026267); local progress context outside the repository | Record the full test procedure, expected outcomes and current progress without publishing credentials |
-| 2026-12-07 | Prepare this usage record | `docs/ai-usage/dev-bahl.md` | Read teammates' usage logs and create a comparable record of the work and its evidence |
+| Date | Tool | Purpose | Files touched / outputs | Tokens | Key prompts (summarized) |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-06–07 | GitHub Copilot | Fix Compute Consensus behavior for L4, L6 and L13, then document and test its partitions | `ConsensusService.java`, service/controller/API/workflow tests, README and Postman notes ([#74](https://github.com/Tanmay244/strata/pull/74)); `docs/partitions/api/compute-consensus.md`, `docs/partitions/units/ConsensusService.md`, consensus tests ([#83](https://github.com/Tanmay244/strata/pull/83)) | Included in tool total above | Implement the assigned consensus work using the existing proposal, repository and previous progress; validate the behavior and prepare PRs |
+| 2026-12-06–07 | GitHub Copilot | Package the application and check container builds in CI | `Dockerfile`, `.dockerignore`, `.github/workflows/ci.yml` ([#75](https://github.com/Tanmay244/strata/pull/75)) | Included in tool total above | Complete W5 container packaging and CI verification |
+| 2026-12-07 | GitHub Copilot | Add cloud bootstrap, Terraform infrastructure and manual OIDC deployment workflow | `infra/bootstrap/`, `infra/terraform/`, `.github/workflows/deploy.yml`, `docs/deployment/runbook.md` ([#78](https://github.com/Tanmay244/strata/pull/78)) | Included in tool total above | Prepare deployment through repository-managed infrastructure and short-lived GitHub authentication |
+| 2026-12-07 | GitHub Copilot, then Codex | Finish API/proposal documentation and respond to Shun's review | README changes and review replies ([#77](https://github.com/Tanmay244/strata/pull/77)) | Included in tool total above | Read the review comments, make the requested changes, request review again, and check approval/CI before merging when authorized |
+| 2026-12-07 | Codex | Fix the Cloud Run PostgreSQL connection and deployment prerequisites | `pom.xml`, `infra/bootstrap/main.tf`, `infra/terraform/`, mocked Terraform tests, CI/deploy workflows, README and runbook ([#92](https://github.com/Tanmay244/strata/pull/92)) | Included in tool total above | Fix the repository configuration while project access and OIDC were being prepared; base decisions on the existing code and prior work |
+| 2026-12-07 | Codex | Review migration and real-database test changes | Review discussion on [#90](https://github.com/Tanmay244/strata/pull/90) and [#95](https://github.com/Tanmay244/strata/pull/95); no authorship claimed for those implementations | Included in tool total above | Read assigned PRs, inspect actual test results, comment when needed and approve only after verification; merge #95 when explicitly requested |
+| 2026-12-07 | Codex | Guide infrastructure setup and verify the real deployment | Cloud Shell instructions, read-only resource/log checks, authorized GitHub deployment, private API verification script, sanitized evidence in [#49](https://github.com/Tanmay244/strata/issues/49) | Included in tool total above | Check that deployment provisioned the intended resources, verify the API and persistence, estimate costs, and record deployment/destroy instructions |
+| 2026-12-07 | Codex | Review the additional finalization and boundary tests | [#98 review](https://github.com/Tanmay244/strata/pull/98#pullrequestreview-6232752303); no implementation changes | Included in tool total above | Check the requested review and identify anything that still prevents approval |
+| 2026-12-07 | Codex | Document repeatable W5 verification and maintain progress context | [W5 test guide](https://github.com/Tanmay244/strata/issues/49#issuecomment-7502026267); local progress context outside the repository | Included in tool total above | Record the full test procedure, expected outcomes and current progress without publishing credentials |
+| 2026-12-07 | Codex | Prepare this usage record | `docs/ai-usage/dev-bahl.md` | Included in tool total above | Read teammates' usage logs and create a comparable record of the work and its evidence |
 
 ## Validation and review evidence
 
@@ -69,10 +71,10 @@ The last column summarizes what I asked Codex to do. Dates use my local timezone
   that the author incorporate merged #95 and rerun the tests. That review was a request
   for changes, not an approval; later work and the final merge belong to the PR's own record.
 
-## How I worked with Codex
+## How I worked with the tools
 
 I supplied requirements, screenshots and command output, ran the Cloud Shell setup and
-infrastructure commands, and configured the database user and secret. I asked Codex to
+infrastructure commands, and configured the database user and secret. I asked the tools to
 inspect the repository and previous progress before making changes, check review comments
 and CI, and carry out the reviews, merges and deployment actions I requested.
 
@@ -80,12 +82,19 @@ When Codex proposed a direct Cloud Run CLI update for the persistence check, I a
 use Terraform and the proper deployment chain. The direct update did not execute. Codex
 confirmed the original revision was unchanged and used the GitHub workflow instead.
 
-## AI-assisted source
+## Code marked as AI-generated or AI-assisted
 
-I used Codex on the code, tests, configuration and documentation listed in the contribution
+I used Copilot and Codex on the code, tests, configuration and documentation listed in the contribution
 table. The PR links identify my changes separately from the teammate PRs I reviewed.
-My earlier M5 source is listed in its own record. Existing comments in the shared consensus
-files also identify teammates' W2 locking, W3 ownership and L9 ordering changes.
+My earlier M5 source is listed in its own record. I checked these existing markers in the
+shared consensus files; their wording identifies the specific changes rather than assigning
+the whole file to one contributor.
+
+| File / method | Existing marker |
+| --- | --- |
+| `ConsensusService.java` class Javadoc | W2 analysis locking and W3 per-client ownership are marked `AI-assisted (Claude Code)` |
+| `ConsensusService` evidence ordering | `AI-assisted ordering for L9` |
+| `ConsensusServiceTest` regression coverage | `AI-assisted regression coverage for L9` |
 
 ## Mistakes, corrections and findings
 
