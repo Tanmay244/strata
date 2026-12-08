@@ -8,9 +8,26 @@ service-account key.
 
 The Dockerfile, PostgreSQL stores, Flyway migrations, and durable idempotency/atomic transitions
 are available. Cloud Run explicitly activates the `postgres` profile; the default local
-configuration still uses memory stores. Before the production deployment, confirm real-database
-integration tests (#32) have landed and passed. Infrastructure and identities can be prepared
-before then.
+configuration still uses memory stores. Real PostgreSQL integration tests have landed under
+issue #32. Confirm CI passes on the reviewed commit before deploying it.
+
+## Existing course deployment
+
+The course project is `strata-517022`, region `us-central1`, with Cloud Run service `strata`
+at **https://strata-ap7lxjmjva-uc.a.run.app**. The application state backend is bucket
+`strata-tfstate-strata-517022`, prefix `strata/production`. The database is `strata` on
+Cloud SQL instance `strata-postgres`; its password is supplied through Secret Manager.
+
+The [deployment evidence](https://github.com/Tanmay244/strata/issues/49#issuecomment-7501906198)
+records verified commit `19dc9a0` and persistence across two Cloud Run revisions. It is a
+historical verification record, not a claim that later merges are deployed. Follow the
+[live API testing guide](live-api-testing.md) to test the existing service or verify a new
+deployment. The URL is available only while the deployment exists.
+
+For this existing deployment, use the workflow below to deploy reviewed updates. The bootstrap
+and infrastructure-only commands are for initial setup or recreation after teardown. Do not
+rerun an infrastructure-only apply against a live service: its default `deploy_service=false`
+would plan to remove Cloud Run.
 
 ## Prerequisites
 
@@ -138,9 +155,28 @@ and run it from `main`. The workflow builds and pushes the image to Artifact Reg
 Terraform, and prints the Cloud Run URL. Cloud Run is publicly reachable; the application still requires a
 bearer token except for client registration.
 
-Register a demo client against the resulting URL. The response includes a token only once; store it
-securely and share it with the mentor through a private channel, never in the repository or
-workflow logs.
+For an existing deployment, merge the intended changes into `main`, confirm CI passes, and open
+[Deploy Strata](https://github.com/Tanmay244/strata/actions/workflows/deploy.yml). Choose branch
+`main`, operation `deploy`, and leave `confirm_destroy` unchecked. Complete the `production`
+approval. The workflow builds a commit-tagged image and updates Cloud Run through Terraform.
+Merging alone does not deploy, and rerunning an unchanged commit can produce a no-op.
+
+After success, confirm the expected revision is ready and serving traffic, then run the
+[live API checks](live-api-testing.md). Register a separate client for each tester and keep its
+token private. Record sanitized results with the workflow URL, commit and revision names.
+
+## Cost and operating checks
+
+Cloud SQL incurs running-instance, storage and backup charges even when nobody calls the API.
+Cloud Run charges depend on CPU allocation, active instances and usage; inspect the deployed
+configuration rather than assuming request-based billing. Artifact Registry, Secret Manager
+and the versioned state bucket can also incur storage or usage charges.
+
+The [verification record](https://github.com/Tanmay244/strata/issues/49#issuecomment-7501906198)
+includes a dated cost estimate for the checked configuration. Check actual usage in
+[Cloud Billing](https://console.cloud.google.com/billing) and confirm the remaining credits
+there. A budget alert does not itself stop resources. Use deliberate teardown below when the
+service is no longer needed, then verify it completed; bootstrap storage remains afterward.
 
 ## Destroy and recreate
 
