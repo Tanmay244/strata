@@ -13,4 +13,5 @@ To reproduce the measurement, run `mvn clean verify` from the repository root an
 `target/site/jacoco/jacoco.xml` gives the exact counts above.
 
 The JaCoCo gate is raised to 80% in `pom.xml` under [#27](https://github.com/Tanmay244/strata/issues/27);
-committed CSV/XML live in [`iteration-2/`](iteration-2/). Release-tag artifacts remain in [#28](https://github.com/Tanmay244/strata/issues/28).
+committed CSV/XML live in [`iteration-2/`](iteration-2/). Release-tag artifacts for `v2.0-iter2`
+are in [`../release/`](../release/SUMMARY.md) (#28).

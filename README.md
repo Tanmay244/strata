@@ -13,6 +13,9 @@ For the hosted service, see [Cloud deployment](#cloud-deployment), the
 - **Ruleset:** `google_checks.xml` (Google Java Style), bundled with Checkstyle 10.17.0
 - Runs automatically in the `validate` phase and **fails the build on any warning**.
   Run it alone with `mvn checkstyle:check`.
+- Iteration-2 release report (clean): [`reports/release/checkstyle-result.xml`](reports/release/checkstyle-result.xml)
+  with the matching CI and JaCoCo evidence under [`reports/release/`](reports/release/SUMMARY.md).
+  The planned second-iteration tag is **`v2.0-iter2`** (create/push after the release-report PR merges).
 
 ## Build, run, test
 
@@ -70,9 +73,11 @@ mvn spring-boot:run
 
 After `mvn clean verify`:
 - **JaCoCo branch coverage report:** `target/site/jacoco/index.html`
-  (current: **89.75% branch**, 219/244 branches — minimum enforced is 80%)
+  (release baseline: **91.35% branch**, 243/266 — minimum enforced is 80%; see
+  [`reports/release/`](reports/release/SUMMARY.md))
 - **Checkstyle report:** `target/checkstyle-result.xml`
-  (build fails on any violation; must be clean to proceed)
+  (build fails on any violation; must be clean to proceed; release copy in
+  [`reports/release/checkstyle-result.xml`](reports/release/checkstyle-result.xml))
 
 ### CI
 
@@ -732,10 +737,9 @@ For Iteration 2 W6 testing, see [Shun Yan’s usage log](docs/ai-usage/shun-yan.
 ### Iteration 2 (per person)
 
 Iteration 2 usage is one file per teammate under
-[`docs/ai-usage/`](docs/ai-usage/README.md). Each file must use real token counts from the
-tool (no estimates). The roll-up lists who has filled totals and which source markers to
-expect. Add a new file from [`docs/ai-usage/TEMPLATE.md`](docs/ai-usage/TEMPLATE.md) if
-yours is missing.
+[`docs/ai-usage/`](docs/ai-usage/README.md) (Siri, Tushar, Owin, Tanmay, Dev, Shun). Each file
+records tools, prompts/purpose, token totals from the tool, and AI markers. The roll-up index
+lists every person and whether totals are filled.
 
 ## Project management
 
