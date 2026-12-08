@@ -21,6 +21,7 @@ documentation roll-up (#52). Earlier Strata work on this account also spans iter
 | 2026-12-07 | Cursor Agent | Review/merge W6 and teammate PRs; unblock others | Reviews/merges including #67–#69, #82, #91, #97, #100; conflict fixes on moving `main` | Unavailable (not project-scoped) | Review Shun/Dev PRs; merge when green |
 | 2026-12-07 | Cursor Agent | #26 Rerun AI logic review; commit clean after report | `reports/static-analysis/after/ai-review.md`, `reports/static-analysis/README.md` (PR #101) | Unavailable (not project-scoped) | Rerun L1–L13 review after fixes |
 | 2026-12-07 | Cursor Agent | #52 AI usage roll-up | `docs/ai-usage/README.md`, this file, README AI section | Unavailable (not project-scoped) | AI documentation roll-up |
+| 2026-12-07 | Cursor Agent | #28 Release reports for `v2.0-iter2` | `reports/release/*`, `reports/README.md`, AI roll-up index refresh, README pointers | Unavailable (not project-scoped) | Tag release CI/style/coverage reports |
 
 ## Code marked as AI-generated or AI-assisted
 

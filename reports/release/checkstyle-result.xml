@@ -1,0 +1,185 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<checkstyle version="10.17.0">
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/model/Analysis.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/model/AnalysisStatus.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/model/Evidence.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/model/FinalDecision.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/model/ConsensusResult.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/model/AcceptanceStatus.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/model/Client.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/controller/DecisionController.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/controller/ClientController.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/controller/ConflictController.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/controller/ConsensusController.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/controller/AnalysisController.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/controller/EvidenceController.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/common/InvalidRequestException.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/common/Timestamps.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/common/ReceiptTakenException.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/common/ResourceNotFoundException.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/common/UnprocessableException.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/common/GlobalExceptionHandler.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/common/ConflictException.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/dto/RegisterClientResponse.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/dto/DetectConflictsResponse.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/dto/ComputeConsensusResponse.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/dto/CreateAnalysisResponse.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/dto/SubmitEvidenceResponse.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/dto/FinalizeDecisionRequest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/dto/SubmitEvidenceRequest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/dto/FinalizeDecisionResponse.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/dto/CreateAnalysisRequest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/dto/RegisterClientRequest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/service/DecisionService.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/service/EvidenceService.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/service/AnalysisService.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/service/ConsensusService.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/service/ClientService.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/service/ConflictService.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/store/InMemoryClientStore.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/store/ReceiptRetention.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/store/StrataStore.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/store/ClientStore.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/store/JdbcStrataStore.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/store/InMemoryStore.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/store/JdbcClientStore.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/auth/TokenAuthFilter.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/java/com/strata/StrataApplication.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/StrataApplicationTests.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/TestClients.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/model/EvidenceOrderingTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/controller/AnalysisControllerTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/controller/ConsensusControllerTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/controller/ConflictControllerTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/controller/ClientControllerTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/controller/EvidenceControllerTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/ConflictFixtures.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/fixture/M3ApiTestApplication.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/ConflictApiTestApplication.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/common/GlobalExceptionHandlerTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/common/TimestampsTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/api/ErrorResponseFormatTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/api/ClientScopingApiTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/api/ApiPostgresRestartTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/api/ApiBoundaryTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/InMemoryAtomicTransitionsTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/DecisionServiceTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/ConsensusServiceTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/PostgresAtomicTransitionsTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/AnalysisWorkflowIntegrationTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/AnalysisServiceTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/ReceiptExpiryTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/ClientScopingServiceTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/ConflictServiceTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/AtomicTransitionsContract.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/ClientServiceTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/ReceiptRaceTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/service/EvidenceServiceTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/PostgresTestDatabase.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/PostgresApplicationTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/ClientAuthIntegrationTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/store/PostgresTransactionTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/store/InMemoryStoreTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/store/StrataStoreContract.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/store/PostgresStoreContractTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/store/InMemoryClientStoreContractTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/store/InMemoryClientStoreTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/store/ClientStoreContract.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/store/PostgresClientStoreContractTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/store/ReceiptRetentionTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/store/InMemoryStoreContractTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/test/java/com/strata/auth/TokenAuthFilterTest.java">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/resources/application.properties">
+</file>
+<file name="/home/runner/work/strata/strata/src/main/resources/application-postgres.properties">
+</file>
+</checkstyle>
