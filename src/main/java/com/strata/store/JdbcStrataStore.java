@@ -39,6 +39,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Receipts live in {@code idempotency_receipts} and survive restarts (L11).
  *
  * <p>AI-assisted (Claude Code); see docs/ai-usage/tushar-mittal.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
  */
 @Component
 @ConditionalOnProperty(name = "strata.store", havingValue = "postgres")
@@ -52,9 +55,6 @@ public class JdbcStrataStore implements StrataStore {
 
   private static final TypeReference<Map<String, Object>> METADATA_TYPE = new TypeReference<>() {};
   private static final TypeReference<List<String>> ID_LIST_TYPE = new TypeReference<>() {};
-
-  /** Receipts are global until #35 scopes requestIds per client. */
-  private static final String UNSCOPED_CLIENT = "";
 
   private final JdbcClient jdbc;
   private final ObjectMapper json;
@@ -80,10 +80,11 @@ public class JdbcStrataStore implements StrataStore {
   @Override
   public Analysis saveAnalysis(Analysis analysis) {
     jdbc.sql("""
-            INSERT INTO analyses (analysis_id, request_id, topic, description,
+            INSERT INTO analyses (analysis_id, client_id, request_id, topic, description,
                                   minimum_evidence_count, status, created_at)
-            VALUES (:id, :requestId, :topic, :description, :minimum, :status, :createdAt)
+            VALUES (:id, :owner, :requestId, :topic, :description, :minimum, :status, :createdAt)
             ON CONFLICT (analysis_id) DO UPDATE SET
+              client_id = EXCLUDED.client_id,
               request_id = EXCLUDED.request_id,
               topic = EXCLUDED.topic,
               description = EXCLUDED.description,
@@ -92,6 +93,7 @@ public class JdbcStrataStore implements StrataStore {
               created_at = EXCLUDED.created_at
             """)
         .param("id", analysis.getAnalysisId())
+        .param("owner", analysis.getOwnerClientId())
         .param(REQUEST_ID, analysis.getRequestId())
         .param("topic", analysis.getTopic())
         .param("description", analysis.getDescription())
@@ -240,12 +242,12 @@ public class JdbcStrataStore implements StrataStore {
   }
 
   @Override
-  public Optional<String> findReceipt(String operation, String requestId) {
+  public Optional<String> findReceipt(String clientId, String operation, String requestId) {
     return jdbc.sql("""
             SELECT record_id FROM idempotency_receipts
             WHERE client_id = :client AND operation = :operation AND request_id = :requestId
             """)
-        .param("client", UNSCOPED_CLIENT)
+        .param("client", clientId)
         .param("operation", operation)
         .param(REQUEST_ID, requestId)
         .query(String.class)
@@ -253,14 +255,15 @@ public class JdbcStrataStore implements StrataStore {
   }
 
   @Override
-  public boolean saveReceipt(String operation, String requestId, String recordId) {
+  public boolean saveReceipt(
+      String clientId, String operation, String requestId, String recordId) {
     int inserted = jdbc.sql("""
             INSERT INTO idempotency_receipts (client_id, operation, request_id, record_id,
                                               created_at)
             VALUES (:client, :operation, :requestId, :recordId, :createdAt)
             ON CONFLICT DO NOTHING
             """)
-        .param("client", UNSCOPED_CLIENT)
+        .param("client", clientId)
         .param("operation", operation)
         .param(REQUEST_ID, requestId)
         .param("recordId", recordId)
@@ -296,6 +299,7 @@ public class JdbcStrataStore implements StrataStore {
   private Analysis toAnalysis(ResultSet row, int rowNumber) throws SQLException {
     Analysis analysis = new Analysis();
     analysis.setAnalysisId(row.getString(ANALYSIS_ID));
+    analysis.setOwnerClientId(row.getString("client_id"));
     analysis.setRequestId(row.getString("request_id"));
     analysis.setTopic(row.getString("topic"));
     analysis.setDescription(row.getString("description"));

@@ -21,6 +21,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>AI-assisted; see docs/m2-ai-usage.md. W2 receipts AI-assisted (Claude Code); see
  * docs/ai-usage/tushar-mittal.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
  */
 @Service
 public class AnalysisService {
@@ -43,7 +46,7 @@ public class AnalysisService {
    * Creates an analysis in OPEN status. A repeated requestId returns the original analysis, with
    * the response flagged as replayed.
    */
-  public CreateAnalysisResponse createAnalysis(CreateAnalysisRequest request) {
+  public CreateAnalysisResponse createAnalysis(String clientId, CreateAnalysisRequest request) {
     if (request == null) {
       throw new InvalidRequestException("Request body is required");
     }
@@ -60,24 +63,29 @@ public class AnalysisService {
     }
     int minimumEvidenceCount = requested == null ? DEFAULT_MINIMUM_EVIDENCE_COUNT : requested;
 
-    Analysis recorded = recordedAnalysis(request.getRequestId()).orElse(null);
+    Analysis recorded = recordedAnalysis(clientId, request.getRequestId()).orElse(null);
     if (recorded != null) {
       return replay(recorded, request, minimumEvidenceCount);
     }
     try {
-      Analysis created = store.inTransaction(() -> create(request, minimumEvidenceCount));
+      Analysis created =
+          store.inTransaction(() -> create(clientId, request, minimumEvidenceCount));
       return toResponse(created, false);
     } catch (ReceiptTakenException lostRace) {
       // A concurrent request with this requestId committed first: answer from its record.
       return replay(
-          recordedAnalysis(request.getRequestId()).orElseThrow(), request, minimumEvidenceCount);
+          recordedAnalysis(clientId, request.getRequestId()).orElseThrow(),
+          request,
+          minimumEvidenceCount);
     }
   }
 
   /** Creates the analysis and claims its receipt in one store transaction. */
-  private Analysis create(CreateAnalysisRequest request, int minimumEvidenceCount) {
+  private Analysis create(
+      String clientId, CreateAnalysisRequest request, int minimumEvidenceCount) {
     Analysis fresh = new Analysis();
     fresh.setAnalysisId(store.newId("ana"));
+    fresh.setOwnerClientId(clientId);
     fresh.setRequestId(request.getRequestId());
     fresh.setTopic(request.getTopic());
     fresh.setDescription(request.getDescription());
@@ -85,7 +93,8 @@ public class AnalysisService {
     fresh.setStatus(AnalysisStatus.OPEN);
     fresh.setCreatedAt(Timestamps.now());
     // Claim the receipt before saving, so a lost race leaves no analysis behind in any store.
-    if (!store.saveReceipt(OPERATION, request.getRequestId(), fresh.getAnalysisId())) {
+    if (!store.saveReceipt(
+        clientId, OPERATION, request.getRequestId(), fresh.getAnalysisId())) {
       throw new ReceiptTakenException(request.getRequestId());
     }
     return store.saveAnalysis(fresh);
@@ -106,8 +115,8 @@ public class AnalysisService {
     return toResponse(recorded, true);
   }
 
-  private Optional<Analysis> recordedAnalysis(String requestId) {
-    return store.findReceipt(OPERATION, requestId).flatMap(store::findAnalysis);
+  private Optional<Analysis> recordedAnalysis(String clientId, String requestId) {
+    return store.findReceipt(clientId, OPERATION, requestId).flatMap(store::findAnalysis);
   }
 
   private static CreateAnalysisResponse toResponse(Analysis analysis, boolean replayed) {

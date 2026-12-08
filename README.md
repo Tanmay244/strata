@@ -84,6 +84,8 @@ tags. It has five checks:
 - **Container image build** builds the image without publishing.
 
 The test job also runs the client CLI tests with `node --test client/strata.test.mjs`.
+The API boundary suite runs against a local HTTP server in the same job. Its Surefire report
+is included in the `test-and-coverage-reports` artifact.
 To run the checks locally, use the commands above, then:
 
 ```bash
@@ -135,10 +137,10 @@ available.
 |---|---|---|---|---|
 | Register client | `POST /clients` | JSON: required `name` (nonblank; at most 100 characters after trimming) | `201`; `clientId`, `name`, one-time `token`, `createdAt` | `400` invalid or missing body/name |
 | Create analysis | `POST /analyses` | JSON: required `requestId`, `topic`; optional `description`, `minimumEvidenceCount` (default `1`, minimum `1`) | `201` new analysis or `200` replay; `analysisId`, `status`, `createdAt`, `minimumEvidenceCount` | `400` invalid or missing fields, `409` same `requestId` with different fields |
-| Submit evidence | `POST /analyses/{analysisId}/evidence` | JSON: required `requestId`, `sourceId`, `claim`, `confidenceScore`, `evidenceType`; optional object `metadata` | `200`; `evidenceId`, `normalizedConfidenceScore`, `submittedAt`, `acceptanceStatus` | `400` invalid input, `404` unknown analysis, `409` closed analysis, conflicting retry or duplicate |
-| Detect conflicts | `GET /analyses/{analysisId}/conflicts` | Optional query `conflictThreshold` (default `0.6`, plain decimal in `[0, 1]`) | `200`; `conflictingSourcePairs`, `conflictSeverityScores`, `conflictingClaims` | `400` invalid threshold, `404` unknown analysis, `409` fewer than two accepted evidence records |
-| Compute consensus | `POST /analyses/{analysisId}/consensus` | No body | `200`; `consensusResultId`, `consensusClaim`, `consensusConfidenceScore`, `evidenceCount` | `400` invalid analysis ID, `404` unknown analysis, `409` insufficient evidence, finalized analysis, invalid stored evidence or all accepted evidence having confidence `0` |
-| Finalize decision | `POST /analyses/{analysisId}/decision` | JSON: required `requestId`, `consensusResultId`; optional `minimumConfidenceThreshold` in `[0, 1]` | `200`; `decisionId`, `finalDecision`, `confidenceScore`, `analysisStatus`, `supportingEvidenceIds` | `400` invalid input, `404` unknown analysis, `409` already finalized or replay does not match, `422` missing/mismatched consensus or confidence below threshold |
+| Submit evidence | `POST /analyses/{analysisId}/evidence` | JSON: required `requestId`, `sourceId`, `claim`, `confidenceScore`, `evidenceType`; optional object `metadata` | `200`; `evidenceId`, `normalizedConfidenceScore`, `submittedAt`, `acceptanceStatus` | `400` invalid input, `404` unknown analysis or one owned by another client, `409` closed analysis, conflicting retry or duplicate |
+| Detect conflicts | `GET /analyses/{analysisId}/conflicts` | Optional query `conflictThreshold` (default `0.6`, plain decimal in `[0, 1]`) | `200`; `conflictingSourcePairs`, `conflictSeverityScores`, `conflictingClaims` | `400` invalid threshold, `404` unknown analysis or one owned by another client, `409` fewer than two accepted evidence records |
+| Compute consensus | `POST /analyses/{analysisId}/consensus` | No body | `200`; `consensusResultId`, `consensusClaim`, `consensusConfidenceScore`, `evidenceCount` | `400` invalid analysis ID, `404` unknown analysis or one owned by another client, `409` insufficient evidence, finalized analysis, invalid stored evidence or all accepted evidence having confidence `0` |
+| Finalize decision | `POST /analyses/{analysisId}/decision` | JSON: required `requestId`, `consensusResultId`; optional `minimumConfidenceThreshold` in `[0, 1]` | `200`; `decisionId`, `finalDecision`, `confidenceScore`, `analysisStatus`, `supportingEvidenceIds` | `400` invalid input, `404` unknown analysis or one owned by another client, `409` already finalized or replay does not match, `422` missing/mismatched consensus or confidence below threshold |
 
 Every endpoint except `POST /clients` requires `Authorization: Bearer <token>`. Authentication
 runs before request validation. Missing, malformed or unknown tokens return `401` with
@@ -165,8 +167,8 @@ of arbitrary prose.
 The service defaults to in-memory stores; restarting it clears analyses, evidence, decisions,
 consensus results, and clients. Store interfaces and PostgreSQL JDBC implementations have landed
 under issue #29, Flyway schema migrations under #30, and durable idempotency and atomic
-transitions under #31. Real-database integration tests (#32) remain follow-up work, and the
-default setup still provides no durable data. Deployment workflow, Terraform, and runbook scaffolding are available, but a
+transitions under #31, and real-database integration tests under #32. The default setup still
+provides no durable data; use the `postgres` profile for that. Deployment workflow, Terraform, and runbook scaffolding are available, but a
 working Cloud Run deployment still depends on completing persistence, issue #49, and authorized
 GCP setup. No verified public service URL is available yet.
 
@@ -195,9 +197,15 @@ curl -s -X POST http://localhost:8080/analyses \
 **How client instances are told apart.** A client is one running program that registered and
 holds its own token, not an IP address or a person. Two instances on two machines each call
 `POST /clients` once, save their token, and get different `clientId`s. The service identifies
-every request by its token. Ownership of analyses and per-client `requestId` scoping follow in a
-later change (#35). Registration is open and has no rate limit, tokens do not expire, and clients
-are lost on restart in the default in-memory mode. Design note: `docs/design/0001-client-identity.md`.
+every request by its token. Registration is open and has no rate limit, tokens do not expire, and
+clients are lost on restart in the default in-memory mode. Design notes:
+`docs/design/0001-client-identity.md` and `docs/design/0002-per-client-scoping.md`.
+
+**What a client can see.** An analysis belongs to the client that created it. For Submit Evidence,
+Detect Conflicts, Compute Consensus and Finalize Decision, an analysis created by another client
+answers `404` with the same text as an unknown id, so a client cannot tell "not yours" from "does
+not exist". The check runs after the token (`401`) and request validation (`400`) and before any
+state check (`409`, `422`). Request ids are scoped the same way: see "Idempotency".
 
 The end-to-end walkthrough below includes authentication on every protected request. The later
 endpoint-specific `curl` examples omit the `Authorization` header for brevity; add it to each
@@ -210,6 +218,11 @@ Operations that create records (Create Analysis, Submit Evidence, Finalize Decis
 `requestId`. The store keeps an idempotency receipt per operation and `requestId` that points at
 the record the first request created, so a retry gets the original record back. Receipts live in
 the store (`idempotency_receipts` on Postgres), so retries still work after a restart there.
+
+A receipt belongs to the client that made the request: it is keyed by client, operation and
+`requestId`. Two clients can use the same `requestId` without seeing each other's records, and a
+client that sends another client's `requestId` for that client's analysis gets `404`, never the
+other client's record.
 
 - The receipt is claimed in the same transaction that saves the record. If two requests with the
   same `requestId` race, one wins; the other is answered from the winner's record, or `409` if
@@ -588,6 +601,7 @@ below.
 |---|---|
 | Class (`StrataStoreContract`, run by `InMemoryStoreContractTest`) | Every store saves and reads each record type, replaces records, keeps idempotency receipts per operation, refuses a second receipt for the same request, and purges old receipts. |
 | Class (`ReceiptRaceTest`, `InMemoryAtomicTransitionsTest`) | A request that loses a receipt race is answered from the winner's record; concurrent creates, evidence racing consensus, and concurrent finalizes give only outcomes a serial order allows (L5). |
+| External integration (`PostgresStoreContractTest`, `PostgresTransactionTest`, `PostgresAtomicTransitionsTest`, `PostgresApplicationTest`, ...) | The same store and concurrency contracts against a real Postgres 16 (Testcontainers in CI, or `STRATA_TEST_POSTGRES_URL`), plus rollback, row locks, schema constraints and the full app on the `postgres` profile. Skipped when no database or Docker is available. See [docs/testing/external-integration.md](docs/testing/external-integration.md). |
 | Class (`InMemoryStoreTest`) | S1 saves and reads each record type, then verifies that reset clears them all and restarts ID allocation. |
 | Internal integration (`AnalysisWorkflowIntegrationTest`) | W1 passes submitted evidence through conflict detection, consensus, and finalization. W2 checks that replaying a submission or submitting to another analysis cannot satisfy the minimum count, and that failed operations can be retried. |
 
@@ -657,6 +671,7 @@ into this repository.
 | PostgreSQL JDBC driver | 42.7.4 (managed by Spring Boot 3.3.5) | [Maven Central](https://central.sonatype.com/artifact/org.postgresql/postgresql/42.7.4) | Runtime driver for the PostgreSQL stores |
 | Cloud SQL Java Connector (PostgreSQL) | 1.31.2 | [Source](https://github.com/GoogleCloudPlatform/cloud-sql-jdbc-socket-factory) | Authenticated Cloud Run connections to Cloud SQL |
 | Flyway | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.flywaydb/flyway-core) | Schema migrations for the Postgres profile |
+| Testcontainers (JUnit Jupiter, PostgreSQL) | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.testcontainers/postgresql) | Throwaway Postgres for external-integration tests (test scope) |
 | Spring Validation | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-validation) | Request validation support |
 | Jackson | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/com.fasterxml.jackson.core/jackson-databind) | JSON serialization and deserialization |
 | JUnit 5 and Mockito | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-test) | Automated tests and test doubles |
@@ -675,9 +690,6 @@ into this repository.
 | Terraform CLI | 1.13.3 in CI | [HashiCorp releases](https://releases.hashicorp.com/terraform/) | Formats and validates infrastructure |
 | Terraform Google provider | 7.1.1 | [Terraform Registry](https://registry.terraform.io/providers/hashicorp/google/7.1.1) | Configures Google Cloud infrastructure |
 | Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | Optional Postman collection runner |
-
-The application does not currently include Testcontainers; add it to this list when introduced
-by the database integration tests.
 
 ## AI documentation
 

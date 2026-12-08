@@ -23,6 +23,9 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Business logic for Submit Evidence. AI-generated (Codex). W2 receipts and analysis locking
  * AI-assisted (Claude Code); see docs/ai-usage/tushar-mittal.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
  */
 @Service
 public class EvidenceService {
@@ -51,28 +54,35 @@ public class EvidenceService {
    * unit under the analysis lock, so evidence cannot slip in after consensus starts (L5) and two
    * request IDs cannot both insert identical evidence. Failed requests never reserve a request ID.
    */
-  public SubmitEvidenceResponse submitEvidence(String analysisId, SubmitEvidenceRequest request) {
+  public SubmitEvidenceResponse submitEvidence(
+      String clientId, String analysisId, SubmitEvidenceRequest request) {
     String targetId = requiredText(analysisId, "analysisId", MAX_ID_LENGTH);
     if (request == null) {
       throw badRequest("Request body is required");
     }
     Evidence candidate = normalize(targetId, request);
     try {
-      return store.inAnalysisTransaction(targetId, () -> submitLocked(targetId, candidate));
+      return store.inAnalysisTransaction(
+          targetId, () -> submitLocked(clientId, targetId, candidate));
     } catch (ReceiptTakenException lostRace) {
       // The same requestId committed first for another analysis: answer from that record.
-      return replay(recordedEvidence(candidate.getRequestId()).orElseThrow(), candidate);
+      return replay(
+          recordedEvidence(clientId, candidate.getRequestId()).orElseThrow(), candidate);
     }
   }
 
-  private SubmitEvidenceResponse submitLocked(String targetId, Evidence candidate) {
-    Evidence recorded = recordedEvidence(candidate.getRequestId()).orElse(null);
+  private SubmitEvidenceResponse submitLocked(
+      String clientId, String targetId, Evidence candidate) {
+    Evidence recorded = recordedEvidence(clientId, candidate.getRequestId()).orElse(null);
     if (recorded != null) {
       // A successful retry remains valid after the analysis stops accepting new evidence.
       return replay(recorded, candidate);
     }
-    Analysis analysis = store.findAnalysis(targetId).orElseThrow(
-        () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis does not exist"));
+    // Another client's analysis answers exactly like an unknown one.
+    Analysis analysis = store.findAnalysis(targetId)
+        .filter(found -> found.isOwnedBy(clientId))
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis does not exist"));
     if (analysis.getStatus() != AnalysisStatus.OPEN) {
       throw conflict("Analysis is no longer accepting evidence");
     }
@@ -85,7 +95,8 @@ public class EvidenceService {
     candidate.setSubmittedAt(Timestamps.now());
     candidate.setAcceptanceStatus(AcceptanceStatus.ACCEPTED);
     // Claim the receipt before saving, so a lost race leaves no evidence behind in any store.
-    if (!store.saveReceipt(OPERATION, candidate.getRequestId(), candidate.getEvidenceId())) {
+    if (!store.saveReceipt(
+        clientId, OPERATION, candidate.getRequestId(), candidate.getEvidenceId())) {
       throw new ReceiptTakenException(candidate.getRequestId());
     }
     return receipt(store.saveEvidence(candidate));
@@ -98,8 +109,8 @@ public class EvidenceService {
     return receipt(recorded);
   }
 
-  private Optional<Evidence> recordedEvidence(String requestId) {
-    return store.findReceipt(OPERATION, requestId).flatMap(store::findEvidence);
+  private Optional<Evidence> recordedEvidence(String clientId, String requestId) {
+    return store.findReceipt(clientId, OPERATION, requestId).flatMap(store::findEvidence);
   }
 
   private Evidence normalize(String analysisId, SubmitEvidenceRequest request) {

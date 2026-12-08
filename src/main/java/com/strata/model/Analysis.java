@@ -2,7 +2,12 @@ package com.strata.model;
 
 import java.time.Instant;
 
-/** A decision-making topic that evidence is submitted against. */
+/**
+ * A decision-making topic that evidence is submitted against.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
+ */
 public class Analysis {
 
   private String analysisId;
@@ -12,6 +17,7 @@ public class Analysis {
   private int minimumEvidenceCount;
   private AnalysisStatus status;
   private Instant createdAt;
+  private String ownerClientId;
 
   /** Returns analysisId. */
   public String getAnalysisId() {
@@ -81,5 +87,20 @@ public class Analysis {
   /** Sets createdAt. */
   public void setCreatedAt(Instant createdAt) {
     this.createdAt = createdAt;
+  }
+
+  /** Returns the id of the client that created this analysis; null for records that predate it. */
+  public String getOwnerClientId() {
+    return ownerClientId;
+  }
+
+  /** Sets the id of the client that created this analysis. */
+  public void setOwnerClientId(String ownerClientId) {
+    this.ownerClientId = ownerClientId;
+  }
+
+  /** Returns true when {@code clientId} is the client that created this analysis. */
+  public boolean isOwnedBy(String clientId) {
+    return ownerClientId != null && ownerClientId.equals(clientId);
   }
 }

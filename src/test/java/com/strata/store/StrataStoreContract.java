@@ -1,5 +1,7 @@
 package com.strata.store;
 
+import static com.strata.TestClients.OTHER;
+import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -18,11 +20,14 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
  * Behavior every {@link StrataStore} must share. Each implementation gets a subclass that supplies
  * an empty store, so the in-memory double and the Postgres store are held to the same contract.
+ * Partitions: docs/partitions/units/StrataStore.md and
+ * docs/partitions/units/IdempotencyReceipts.md.
  *
  * <p>AI-generated (Claude Code); see docs/ai-usage/tushar-mittal.md.
  */
@@ -39,6 +44,7 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST1 | New ids are unique across prefixes and carry their prefix")
   void newIdsAreUniqueAndCarryTheirPrefix() {
     String first = store.newId("ana");
     String second = store.newId("ev");
@@ -49,6 +55,7 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST2 | A saved analysis round-trips every field")
   void savedAnalysisRoundTripsEveryField() {
     Analysis saved = store.saveAnalysis(analysis(store.newId("ana")));
 
@@ -64,6 +71,7 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST3 | Saving an analysis with a known id replaces it")
   void savingAnAnalysisAgainReplacesIt() {
     Analysis analysis = store.saveAnalysis(analysis(store.newId("ana")));
 
@@ -76,6 +84,7 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST4 | A missing description stays null")
   void analysisWithoutDescriptionKeepsNull() {
     Analysis analysis = analysis(store.newId("ana"));
     analysis.setDescription(null);
@@ -85,11 +94,13 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST5 | An unknown analysis id is empty")
   void unknownAnalysisIsEmpty() {
     assertTrue(store.findAnalysis("ana-404").isEmpty());
   }
 
   @Test
+  @DisplayName("ST6 | Saved evidence round-trips every field, including nested metadata")
   void savedEvidenceRoundTripsEveryField() {
     String analysisId = savedAnalysisId();
     Evidence saved = store.saveEvidence(evidence(store.newId("ev"), analysisId));
@@ -111,6 +122,7 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST9 | Evidence is grouped by analysis; none for an unknown analysis")
   void evidenceIsGroupedByAnalysis() {
     String first = savedAnalysisId();
     String second = savedAnalysisId();
@@ -124,6 +136,7 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST7 | Saving evidence with a known id replaces it")
   void savingEvidenceAgainReplacesIt() {
     String analysisId = savedAnalysisId();
     Evidence item = store.saveEvidence(evidence(store.newId("ev"), analysisId));
@@ -137,6 +150,21 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST8 | Evidence saved again under another analysis moves between groups")
+  void evidenceSavedUnderAnotherAnalysisMovesGroups() {
+    String first = savedAnalysisId();
+    String second = savedAnalysisId();
+    Evidence item = store.saveEvidence(evidence(store.newId("ev"), first));
+
+    item.setAnalysisId(second);
+    store.saveEvidence(item);
+
+    assertTrue(store.findEvidenceByAnalysis(first).isEmpty());
+    assertEquals(1, store.findEvidenceByAnalysis(second).size());
+  }
+
+  @Test
+  @DisplayName("ST11 | Consensus round-trips and a second one replaces the first")
   void consensusRoundTripsAndIsReplacedPerAnalysis() {
     String analysisId = savedAnalysisId();
     ConsensusResult first = store.saveConsensus(consensus(store.newId("con"), analysisId, 0.6));
@@ -153,11 +181,13 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST12 | An analysis without consensus has none")
   void unknownConsensusIsEmpty() {
     assertTrue(store.findConsensusByAnalysis(savedAnalysisId()).isEmpty());
   }
 
   @Test
+  @DisplayName("ST13 | A decision round-trips every field")
   void decisionRoundTripsEveryField() {
     String analysisId = savedAnalysisId();
     String consensusId = store.saveConsensus(
@@ -178,6 +208,7 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST14 | A missing threshold stays null")
   void decisionWithoutThresholdKeepsNull() {
     String analysisId = savedAnalysisId();
     String consensusId = store.saveConsensus(
@@ -189,11 +220,13 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST16 | An analysis without a decision has none")
   void unknownDecisionIsEmpty() {
     assertTrue(store.findDecisionByAnalysis(savedAnalysisId()).isEmpty());
   }
 
   @Test
+  @DisplayName("ST10 | Evidence is found by its id; an unknown id is empty")
   void evidenceIsFoundByItsOwnId() {
     Evidence saved = store.saveEvidence(evidence(store.newId("ev"), savedAnalysisId()));
 
@@ -203,6 +236,7 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("ST15 | A second decision replaces the first, also for lookup by id")
   void savingDecisionAgainReplacesItAndItsIdLookup() {
     String analysisId = savedAnalysisId();
     String consensusId = store.saveConsensus(
@@ -218,41 +252,57 @@ abstract class StrataStoreContract {
   }
 
   @Test
+  @DisplayName("IR1, IR4 | A receipt is found by operation and requestId; others are empty")
   void receiptIsFoundByOperationAndRequestId() {
-    assertTrue(store.saveReceipt("create-analysis", "req-1", "ana-1"));
+    assertTrue(store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-1"));
 
-    assertEquals("ana-1", store.findReceipt("create-analysis", "req-1").orElseThrow());
-    assertTrue(store.findReceipt("create-analysis", "req-2").isEmpty());
-    assertTrue(store.findReceipt("submit-evidence", "req-1").isEmpty());
+    assertEquals("ana-1", store.findReceipt(OWNER, "create-analysis", "req-1").orElseThrow());
+    assertTrue(store.findReceipt(OWNER, "create-analysis", "req-2").isEmpty());
+    assertTrue(store.findReceipt(OWNER, "submit-evidence", "req-1").isEmpty());
+  }
+
+  // AI-generated (Claude Code): S7 from docs/design/0002-per-client-scoping.md.
+  @Test
+  void receiptsOfDifferentClientsAreIndependent() {
+    assertTrue(store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-1"));
+    assertTrue(store.saveReceipt(OTHER, "create-analysis", "req-1", "ana-2"));
+
+    assertEquals("ana-1", store.findReceipt(OWNER, "create-analysis", "req-1").orElseThrow());
+    assertEquals("ana-2", store.findReceipt(OTHER, "create-analysis", "req-1").orElseThrow());
+    assertTrue(store.findReceipt("cli-third", "create-analysis", "req-1").isEmpty());
   }
 
   @Test
+  @DisplayName("IR2 | A second receipt for the same request is refused")
   void secondReceiptForTheSameRequestIsRefusedAndKeepsTheFirst() {
-    assertTrue(store.saveReceipt("create-analysis", "req-1", "ana-1"));
+    assertTrue(store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-1"));
 
-    assertFalse(store.saveReceipt("create-analysis", "req-1", "ana-2"));
-    assertEquals("ana-1", store.findReceipt("create-analysis", "req-1").orElseThrow());
+    assertFalse(store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-2"));
+    assertEquals("ana-1", store.findReceipt(OWNER, "create-analysis", "req-1").orElseThrow());
   }
 
   @Test
+  @DisplayName("IR3 | The same requestId is independent per operation")
   void sameRequestIdIsIndependentPerOperation() {
-    assertTrue(store.saveReceipt("create-analysis", "req-1", "ana-1"));
-    assertTrue(store.saveReceipt("submit-evidence", "req-1", "ev-2"));
+    assertTrue(store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-1"));
+    assertTrue(store.saveReceipt(OWNER, "submit-evidence", "req-1", "ev-2"));
 
-    assertEquals("ev-2", store.findReceipt("submit-evidence", "req-1").orElseThrow());
+    assertEquals("ev-2", store.findReceipt(OWNER, "submit-evidence", "req-1").orElseThrow());
   }
 
   @Test
+  @DisplayName("IR5, IR6 | Receipts before the cutoff are deleted, later ones kept")
   void receiptsCreatedBeforeTheCutoffAreDeleted() {
-    store.saveReceipt("create-analysis", "req-1", "ana-1");
-    store.saveReceipt("create-analysis", "req-2", "ana-2");
+    store.saveReceipt(OWNER, "create-analysis", "req-1", "ana-1");
+    store.saveReceipt(OWNER, "create-analysis", "req-2", "ana-2");
 
     assertEquals(0, store.purgeReceiptsBefore(Instant.now().minus(Duration.ofHours(1))));
     assertEquals(2, store.purgeReceiptsBefore(Instant.now().plus(Duration.ofHours(1))));
-    assertTrue(store.findReceipt("create-analysis", "req-1").isEmpty());
+    assertTrue(store.findReceipt(OWNER, "create-analysis", "req-1").isEmpty());
   }
 
   @Test
+  @DisplayName("ST17 | Units of work return their result, also for an unknown analysis")
   void transactionsReturnTheirWorkResult() {
     String analysisId = savedAnalysisId();
 

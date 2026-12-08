@@ -29,6 +29,9 @@ import org.springframework.stereotype.Component;
  * <p>Evidence is indexed by analysis so reading one analysis does not scan all evidence (L11).
  * AI-assisted (Claude Code) for the W2 receipts, locking and index; see
  * docs/ai-usage/tushar-mittal.md.
+ *
+ * <p>W3 per-client ownership and request ids (#35) AI-assisted (Claude Code); see
+ * docs/ai-usage/siri-du.md.
  */
 @Component
 @ConditionalOnProperty(name = "strata.store", havingValue = "memory", matchIfMissing = true)
@@ -150,21 +153,23 @@ public class InMemoryStore implements StrataStore {
     }
   }
 
-  /** Returns the record id stored for the operation and requestId. */
+  /** Returns the record id stored for the client, operation and requestId. */
   @Override
-  public Optional<String> findReceipt(String operation, String requestId) {
+  public Optional<String> findReceipt(String clientId, String operation, String requestId) {
     synchronized (lock) {
-      return Optional.ofNullable(receipts.get(new ReceiptKey(operation, requestId)))
+      return Optional.ofNullable(receipts.get(new ReceiptKey(clientId, operation, requestId)))
           .map(Receipt::recordId);
     }
   }
 
-  /** Stores a receipt unless one already exists for the operation and requestId. */
+  /** Stores a receipt unless the client already has one for the operation and requestId. */
   @Override
-  public boolean saveReceipt(String operation, String requestId, String recordId) {
+  public boolean saveReceipt(
+      String clientId, String operation, String requestId, String recordId) {
     synchronized (lock) {
       return receipts.putIfAbsent(
-          new ReceiptKey(operation, requestId), new Receipt(recordId, Timestamps.now())) == null;
+          new ReceiptKey(clientId, operation, requestId),
+          new Receipt(recordId, Timestamps.now())) == null;
     }
   }
 
@@ -209,7 +214,7 @@ public class InMemoryStore implements StrataStore {
     }
   }
 
-  private record ReceiptKey(String operation, String requestId) {}
+  private record ReceiptKey(String clientId, String operation, String requestId) {}
 
   private record Receipt(String recordId, Instant createdAt) {}
 }
