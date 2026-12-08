@@ -145,12 +145,21 @@ Every endpoint except `POST /clients` requires `Authorization: Bearer <token>`. 
 runs before request validation. Missing, malformed or unknown tokens return `401` with
 `{"error":"Missing or invalid token"}` and `WWW-Authenticate: Bearer`.
 
-The application-specific error body is not uniform: validation errors for client registration,
-Create Analysis and Finalize Decision use `{"error":"..."}`; Submit Evidence and Compute Consensus
-use Spring Boot's default error response; Detect Conflicts returns `application/problem+json` with
-`type`, `title`, `status` and `detail`. Malformed JSON returns `400`; unsupported methods and media
-types return `405` and `415`. With a valid token, an unknown path returns `404`; unexpected server
-errors return `500`.
+**Error format.** Every error from every endpoint has the same body and content type
+`application/json`:
+
+```json
+{"error": "Analysis does not exist"}
+```
+
+`error` is a short human-readable message; the HTTP status code carries the machine-readable
+class of the error. This holds for our own validation, ownership and state errors (`400`, `404`,
+`409`, `422`), for the token check (`401`), and for errors raised before a controller runs:
+malformed JSON (`400`), a wrong method (`405`, with the `Allow` header), a wrong media type
+(`415`), an unknown path (`404`) and unexpected failures (`500`, with the fixed message
+`Internal server error`; details are only in the server log). Clients should branch on the status
+code and show or log `error`; the exact text of a message may change. Partitions and tests:
+`docs/partitions/api/error-responses.md`.
 
 ## Proposal changes and current boundaries
 
@@ -559,7 +568,7 @@ they are not collapsed. No matches returns three empty arrays with HTTP 200.
 | `404` | Analysis does not exist |
 | `409` | Fewer than two accepted evidence records |
 
-Errors use `application/problem+json` with `type`, `title`, `status`, and `detail`.
+Errors use the common `{"error": "..."}` body (see "Error format").
 Threshold validation precedes analysis lookup. The operation changes no records, statuses,
 timestamps, or ID counters, including on failures. Repeating it against unchanged data
 returns the same report. Concurrent evidence submissions can affect a subsequent report;
