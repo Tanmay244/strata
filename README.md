@@ -3,6 +3,10 @@
 Spring Boot service that collects evidence for an analysis, detects conflicts, computes a
 consensus, and records a final decision. The default configuration holds data in memory.
 
+For the hosted service, see [Cloud deployment](#cloud-deployment), the
+[step-by-step live API testing guide](docs/deployment/live-api-testing.md), and the
+[deployment runbook](docs/deployment/runbook.md). The service URL is an API endpoint, not a browser UI.
+
 ## Style checker
 
 - **Tool:** [Checkstyle](https://checkstyle.org/) via `maven-checkstyle-plugin`
@@ -758,8 +762,10 @@ the [deployment evidence](https://github.com/Tanmay244/strata/issues/49#issuecom
 missing token is `401`, a client cannot read another client's analysis, retries return the
 original records, and tokens, records and receipts survived the replacement of the Cloud Run
 revision) and a
-[step-by-step live API testing guide](https://github.com/Tanmay244/strata/issues/49#issuecomment-7502026267)
-with request bodies, expected responses and persistence checks.
+[original testing checklist](https://github.com/Tanmay244/strata/issues/49#issuecomment-7502026267).
+The maintained [live API testing guide](docs/deployment/live-api-testing.md) brings those steps
+into the repository, with request bodies, expected responses, client isolation and persistence
+checks. Start at step 3 to test the existing deployment without deploying again.
 
 - The deployment is **manual**. Merging into `main` does not deploy; run the "Deploy Strata"
   workflow (see the runbook). The version verified in #49 is commit `19dc9a0`.
