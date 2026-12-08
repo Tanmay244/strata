@@ -4,6 +4,7 @@ import static com.strata.TestClients.OWNER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -19,6 +20,7 @@ import com.strata.model.Analysis;
 import com.strata.model.AnalysisStatus;
 import com.strata.store.InMemoryStore;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -162,6 +164,30 @@ class AnalysisServiceTest {
     assertThrows(
         InvalidRequestException.class, () -> service.createAnalysis(
             OWNER, request("req-1", "", 1)));
+  }
+
+  // AI-generated (Claude Code): T2 and D1 from docs/partitions/api/create-analysis.md.
+  @Test
+  @DisplayName("T2 | A whitespace-only topic is rejected with 400")
+  void rejectsWhitespaceOnlyTopic() {
+    assertThrows(
+        InvalidRequestException.class,
+        () -> service.createAnalysis(OWNER, request("req-1", "   ", 1)));
+    verify(store, never()).saveAnalysis(any(Analysis.class));
+  }
+
+  @Test
+  @DisplayName("D1 | An omitted description is accepted and stored as null")
+  void omittedDescriptionIsStoredAsNull() {
+    CreateAnalysisRequest withoutDescription = request("req-1", "topic", 1);
+    withoutDescription.setDescription(null);
+
+    CreateAnalysisResponse response = service.createAnalysis(OWNER, withoutDescription);
+
+    assertEquals(AnalysisStatus.OPEN, response.getStatus());
+    ArgumentCaptor<Analysis> saved = ArgumentCaptor.forClass(Analysis.class);
+    verify(store).saveAnalysis(saved.capture());
+    assertNull(saved.getValue().getDescription());
   }
 
   // AI-generated (Claude Code): partitions for minimumEvidenceCount, fix for finding L1.
