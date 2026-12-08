@@ -157,4 +157,3 @@ If a check fails, capture its status and sanitized error, inspect workflow and r
 ### 14. Optional teardown after testing is finished
 
 Use the [destroy/recreate instructions](runbook.md#destroy-and-recreate). **Destroy is destructive and is not part of the persistence test.** It removes application resources/data; bootstrap state storage and identities remain. Verify successful teardown before assuming the main running-resource charges have stopped.
-
