@@ -13,6 +13,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -147,6 +149,23 @@ class ErrorResponseFormatTest {
     assertError(get("/no/such/path"), HttpStatus.NOT_FOUND);
   }
 
+  @ParameterizedTest(name = "Accept: {0}")
+  @DisplayName("E16 | The error is the same JSON whatever Accept header the client sends")
+  @ValueSource(strings = {"text/plain", "application/problem+json", "application/xml", "*/*"})
+  void errorIsJsonForAnyAcceptHeader(String accept) {
+    HttpHeaders headers = new HttpHeaders();
+    headers.putAll(token);
+    headers.set(HttpHeaders.ACCEPT, accept);
+
+    var ownError = http.exchange(ANALYSES, HttpMethod.POST,
+        new HttpEntity<>(Map.of("requestId", id()), headers), JsonNode.class);
+    var springError = http.exchange(ANALYSES, HttpMethod.POST,
+        new HttpEntity<>("{not json", withJson(headers)), JsonNode.class);
+
+    assertError(ownError, HttpStatus.BAD_REQUEST);
+    assertError(springError, HttpStatus.BAD_REQUEST);
+  }
+
   @Test
   @DisplayName("E15 | Register Client with no name is 400")
   void registerClientInvalidInput() {
@@ -169,6 +188,13 @@ class ErrorResponseFormatTest {
     assertFalse(fields.hasNext(), "Unexpected extra fields: " + body);
     assertTrue(body.path("error").isTextual());
     assertFalse(body.path("error").asText().isBlank());
+  }
+
+  private static HttpHeaders withJson(HttpHeaders base) {
+    HttpHeaders headers = new HttpHeaders();
+    headers.putAll(base);
+    headers.setContentType(MediaType.APPLICATION_JSON);
+    return headers;
   }
 
   private String createAnalysis() {

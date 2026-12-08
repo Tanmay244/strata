@@ -97,7 +97,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
   }
 
   private static ResponseEntity<Map<String, String>> error(HttpStatus status, String message) {
-    return ResponseEntity.status(status).body(Map.of("error", messageOrReason(message, status)));
+    // An explicit JSON content type keeps the error readable whatever Accept header the client
+    // sent; without it, Accept: text/plain made the response itself fail with an empty 500.
+    return ResponseEntity.status(status)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(Map.of("error", messageOrReason(message, status)));
   }
 
   /** Never returns null or blank: falls back to the standard reason phrase of the status. */
