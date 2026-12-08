@@ -104,6 +104,52 @@ class ClientScopingApiTest {
     assertEquals("FINALIZED", accepted.getBody().path("analysisStatus").asText());
   }
 
+  // AI-assisted coverage for the evidence and decision receipt partitions in #56.
+  @Test
+  @DisplayName("S4, S5 | Clients can reuse the same evidence and decision request IDs")
+  void sameEvidenceAndDecisionRequestIdsAreScopedToTheClient() {
+    String aliceAnalysis = createAnalysis(alice, UUID.randomUUID().toString(), "Deploy A?");
+    String danielAnalysis = createAnalysis(daniel, UUID.randomUUID().toString(), "Deploy B?");
+    String evidenceRequestId = UUID.randomUUID().toString();
+    String decisionRequestId = UUID.randomUUID().toString();
+
+    var aliceEvidence = submitAndReplay(alice, aliceAnalysis, evidenceRequestId, "Approve");
+    var danielEvidence = submitAndReplay(daniel, danielAnalysis, evidenceRequestId, "Reject");
+    assertNotEquals(id(aliceEvidence, "evidenceId"), id(danielEvidence, "evidenceId"));
+
+    var aliceDecision = finalizeAndReplay(alice, aliceAnalysis, decisionRequestId);
+    var danielDecision = finalizeAndReplay(daniel, danielAnalysis, decisionRequestId);
+    assertNotEquals(id(aliceDecision, "decisionId"), id(danielDecision, "decisionId"));
+    assertEquals("Approve", aliceDecision.getBody().path("finalDecision").asText());
+    assertEquals("Reject", danielDecision.getBody().path("finalDecision").asText());
+  }
+
+  private ResponseEntity<JsonNode> submitAndReplay(
+      HttpHeaders caller, String analysisId, String requestId, String claim) {
+    String path = ANALYSES + "/" + analysisId + "/evidence";
+    var body = evidenceBody(requestId, "reviewer", claim);
+    var first = post(caller, path, body);
+    var replay = post(caller, path, body);
+    assertEquals(HttpStatus.OK, first.getStatusCode());
+    assertEquals(HttpStatus.OK, replay.getStatusCode());
+    assertEquals(first.getBody(), replay.getBody());
+    return first;
+  }
+
+  private ResponseEntity<JsonNode> finalizeAndReplay(
+      HttpHeaders caller, String analysisId, String requestId) {
+    String path = ANALYSES + "/" + analysisId;
+    var consensus = post(caller, path + "/consensus", null);
+    assertEquals(HttpStatus.OK, consensus.getStatusCode());
+    var body = decisionBody(requestId, id(consensus, "consensusResultId"));
+    var first = post(caller, path + "/decision", body);
+    var replay = post(caller, path + "/decision", body);
+    assertEquals(HttpStatus.OK, first.getStatusCode());
+    assertEquals(HttpStatus.OK, replay.getStatusCode());
+    assertEquals(first.getBody(), replay.getBody());
+    return first;
+  }
+
   private ResponseEntity<JsonNode> call(HttpHeaders who, String operation, String analysisId) {
     String path = ANALYSES + "/" + analysisId + "/" + operation;
     if ("conflicts".equals(operation)) {
