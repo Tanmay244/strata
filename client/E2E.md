@@ -41,3 +41,25 @@ conflict, either reviewer may appear first as long as the claim stays with its s
 Rerun both commands with a fresh profile filename. Expect the same outcome for the same fixture,
 with a different client ID and new request, analysis, evidence, consensus, and decision IDs on the
 same running service.
+
+## Two-laptop Cloud Run isolation demo
+
+For [issue #46](https://github.com/Tanmay244/strata/issues/46), run the same review fixture on two
+different machines against the public Cloud Run service. Register separately on each machine
+and use a fresh profile file outside the repository. Choose one fresh request ID and pass the
+same `--request-id` to `run` on both machines. Expect both runs to reach `FINALIZED` with
+different analysis IDs.
+
+On each machine, use its own bearer token from its local profile to call
+`GET /analyses/{analysisId}/conflicts` for both analysis IDs. Expect HTTP 200 for its own
+analysis and HTTP 404 for the other client's analysis.
+
+### Observed results
+
+Both laptops used `https://strata-ap7lxjmjva-uc.a.run.app` and request ID `w4-46-demo-01`
+with `client/examples/reviews.json`. Both workflows reached `FINALIZED`.
+
+| Laptop | Own analysis | HTTP status for own analysis | Other analysis | HTTP status for other analysis |
+| --- | --- | ---: | --- | ---: |
+| A | `ana-10` | 200 | `ana-15` | 404 |
+| B | `ana-15` | 200 | `ana-10` | 404 |
