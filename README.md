@@ -617,6 +617,11 @@ below.
 The internal integration tests call Spring-wired services that share the in-memory store.
 They run in `mvn verify` and need no HTTP server or external database.
 
+For client isolation and PostgreSQL restart tests, see the
+[HTTP test cases and commands](docs/partitions/api/client-isolation-and-restart.md).
+The [store test report](reports/api/STORE-TESTS.md) records the boundary suite results for
+both in-memory and PostgreSQL stores.
+
 ## M4 AI assistance disclosure
 
 OpenAI Codex was used to help the M4 implementation. See [M4 AI notes](docs/M4-AI-NOTES.md) for scope and prompt notes.
@@ -716,6 +721,7 @@ via commit `Co-Authored-By` tags (M1, M2) or per-milestone notes files.
 | M5 | Cursor / Claude Sonnet 5.5 | Compute Consensus — see [docs/m5-ai-usage.md](docs/m5-ai-usage.md) |
 
 Token counts per tool session are recorded in the per-milestone notes files where available.
+For Iteration 2 W6 testing, see [Shun Yan’s usage log](docs/ai-usage/shun-yan.md).
 
 ## Project management
 
