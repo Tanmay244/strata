@@ -57,7 +57,10 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
-      - run: mvn -B -ntp verify
+      - name: Run Maven verification, including the HTTP API suite
+        run: mvn -B -ntp verify
+      - name: Check that the HTTP API test report was produced
+        run: test -s target/surefire-reports/TEST-com.strata.api.ApiBoundaryTest.xml
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -84,6 +87,7 @@ jobs:
       - run: terraform -chdir=infra/bootstrap validate
       - run: terraform -chdir=infra/terraform init -backend=false -input=false
       - run: terraform -chdir=infra/terraform validate
+      - run: terraform -chdir=infra/terraform test
 
   container-build:
     name: Container image build

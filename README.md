@@ -79,10 +79,13 @@ tags. It has five checks:
 - **Static analysis (SpotBugs + find-sec-bugs, PMD)** runs
   `mvn -B -ntp -DskipTests compile spotbugs:check pmd:check`.
 - **Unit, class, integration and API tests + coverage** runs `mvn -B -ntp verify`.
-- **Infrastructure (Terraform format and validate)** checks formatting and validates both Terraform roots.
+- **Infrastructure (Terraform format and validate)** checks formatting, validates both Terraform roots,
+  and runs mocked Cloud Run configuration tests.
 - **Container image build** builds the image without publishing.
 
 The test job also runs the client CLI tests with `node --test client/strata.test.mjs`.
+The API boundary suite runs against a local HTTP server in the same job. Its Surefire report
+is included in the `test-and-coverage-reports` artifact.
 To run the checks locally, use the commands above, then:
 
 ```bash
@@ -143,12 +146,21 @@ Every endpoint except `POST /clients` requires `Authorization: Bearer <token>`. 
 runs before request validation. Missing, malformed or unknown tokens return `401` with
 `{"error":"Missing or invalid token"}` and `WWW-Authenticate: Bearer`.
 
-The application-specific error body is not uniform: validation errors for client registration,
-Create Analysis and Finalize Decision use `{"error":"..."}`; Submit Evidence and Compute Consensus
-use Spring Boot's default error response; Detect Conflicts returns `application/problem+json` with
-`type`, `title`, `status` and `detail`. Malformed JSON returns `400`; unsupported methods and media
-types return `405` and `415`. With a valid token, an unknown path returns `404`; unexpected server
-errors return `500`.
+**Error format.** Every error from every endpoint has the same body and content type
+`application/json`:
+
+```json
+{"error": "Analysis does not exist"}
+```
+
+`error` is a short human-readable message; the HTTP status code carries the machine-readable
+class of the error. This holds for our own validation, ownership and state errors (`400`, `404`,
+`409`, `422`), for the token check (`401`), and for errors raised before a controller runs:
+malformed JSON (`400`), a wrong method (`405`, with the `Allow` header), a wrong media type
+(`415`), an unknown path (`404`) and unexpected failures (`500`, with the fixed message
+`Internal server error`; details are only in the server log). Clients should branch on the status
+code and show or log `error`; the exact text of a message may change. Partitions and tests:
+`docs/partitions/api/error-responses.md`.
 
 ## Proposal changes and current boundaries
 
@@ -557,7 +569,7 @@ they are not collapsed. No matches returns three empty arrays with HTTP 200.
 | `404` | Analysis does not exist |
 | `409` | Fewer than two accepted evidence records |
 
-Errors use `application/problem+json` with `type`, `title`, `status`, and `detail`.
+Errors use the common `{"error": "..."}` body (see "Error format").
 Threshold validation precedes analysis lookup. The operation changes no records, statuses,
 timestamps, or ID counters, including on failures. Repeating it against unchanged data
 returns the same report. Concurrent evidence submissions can affect a subsequent report;
@@ -666,6 +678,7 @@ into this repository.
 | Spring Web MVC | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework/spring-webmvc) | REST endpoints |
 | Spring JDBC starter | 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-jdbc/3.3.5) | JDBC store support and connection-pool configuration |
 | PostgreSQL JDBC driver | 42.7.4 (managed by Spring Boot 3.3.5) | [Maven Central](https://central.sonatype.com/artifact/org.postgresql/postgresql/42.7.4) | Runtime driver for the PostgreSQL stores |
+| Cloud SQL Java Connector (PostgreSQL) | 1.31.2 | [Source](https://github.com/GoogleCloudPlatform/cloud-sql-jdbc-socket-factory) | Authenticated Cloud Run connections to Cloud SQL |
 | Flyway | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.flywaydb/flyway-core) | Schema migrations for the Postgres profile |
 | Testcontainers (JUnit Jupiter, PostgreSQL) | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.testcontainers/postgresql) | Throwaway Postgres for external-integration tests (test scope) |
 | Spring Validation | Managed by Spring Boot 3.3.5 | [Maven Central](https://central.sonatype.com/artifact/org.springframework.boot/spring-boot-starter-validation) | Request validation support |
@@ -686,9 +699,6 @@ into this repository.
 | Terraform CLI | 1.13.3 in CI | [HashiCorp releases](https://releases.hashicorp.com/terraform/) | Formats and validates infrastructure |
 | Terraform Google provider | 7.1.1 | [Terraform Registry](https://registry.terraform.io/providers/hashicorp/google/7.1.1) | Configures Google Cloud infrastructure |
 | Newman | 6.2.1 (npm) | [npmjs.com](https://www.npmjs.com/package/newman) | Optional Postman collection runner |
-
-The application does not currently include Google Cloud Java libraries; add them to this list
-when introduced by deployment work.
 
 ## AI documentation
 

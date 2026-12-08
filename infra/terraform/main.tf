@@ -33,6 +33,7 @@ resource "google_sql_database_instance" "strata" {
   deletion_protection = false
 
   settings {
+    edition         = "ENTERPRISE"
     tier            = var.database_tier
     disk_size       = 10
     disk_autoresize = true
@@ -91,14 +92,6 @@ resource "google_cloud_run_v2_service" "strata" {
       max_instance_count = var.max_instance_count
     }
 
-    volumes {
-      name = "cloudsql"
-
-      cloud_sql_instance {
-        instances = [google_sql_database_instance.strata.connection_name]
-      }
-    }
-
     containers {
       image = var.container_image
 
@@ -114,17 +107,27 @@ resource "google_cloud_run_v2_service" "strata" {
       }
 
       env {
-        name  = "SPRING_DATASOURCE_URL"
-        value = var.database_url
+        name  = "SPRING_PROFILES_ACTIVE"
+        value = "postgres"
       }
 
       env {
-        name  = "SPRING_DATASOURCE_USERNAME"
+        name = "STRATA_DB_URL"
+        value = join("", [
+          "jdbc:postgresql:///${urlencode(google_sql_database.strata.name)}",
+          "?socketFactory=com.google.cloud.sql.postgres.SocketFactory",
+          "&cloudSqlInstance=${urlencode(google_sql_database_instance.strata.connection_name)}",
+          "&ipTypes=PUBLIC&cloudSqlRefreshStrategy=lazy",
+        ])
+      }
+
+      env {
+        name  = "STRATA_DB_USER"
         value = var.database_user
       }
 
       env {
-        name = "SPRING_DATASOURCE_PASSWORD"
+        name = "STRATA_DB_PASSWORD"
 
         value_source {
           secret_key_ref {
@@ -132,11 +135,6 @@ resource "google_cloud_run_v2_service" "strata" {
             version = "latest"
           }
         }
-      }
-
-      volume_mounts {
-        name       = "cloudsql"
-        mount_path = "/cloudsql"
       }
     }
   }
@@ -150,10 +148,6 @@ resource "google_cloud_run_v2_service" "strata" {
     precondition {
       condition     = trimspace(var.container_image) != ""
       error_message = "container_image is required when deploy_service is true."
-    }
-    precondition {
-      condition     = trimspace(var.database_url) != ""
-      error_message = "database_url is required when deploy_service is true."
     }
   }
 }

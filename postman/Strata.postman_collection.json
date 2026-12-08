@@ -598,9 +598,8 @@
                     "exec": [
                       "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                       "pm.test('Structured error', () => {",
-                      "  pm.expect(pm.response.json().status).to.equal(400);",
-                      "  pm.expect(pm.response.json().detail).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
-                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                      "  pm.expect(pm.response.json().error).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
+                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
                       "});"
                     ]
                   }
@@ -622,9 +621,8 @@
                     "exec": [
                       "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                       "pm.test('Structured error', () => {",
-                      "  pm.expect(pm.response.json().status).to.equal(400);",
-                      "  pm.expect(pm.response.json().detail).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
-                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                      "  pm.expect(pm.response.json().error).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
+                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
                       "});"
                     ]
                   }
@@ -646,9 +644,8 @@
                     "exec": [
                       "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                       "pm.test('Structured error', () => {",
-                      "  pm.expect(pm.response.json().status).to.equal(400);",
-                      "  pm.expect(pm.response.json().detail).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
-                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                      "  pm.expect(pm.response.json().error).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
+                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
                       "});"
                     ]
                   }
@@ -670,9 +667,8 @@
                     "exec": [
                       "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                       "pm.test('Structured error', () => {",
-                      "  pm.expect(pm.response.json().status).to.equal(400);",
-                      "  pm.expect(pm.response.json().detail).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
-                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                      "  pm.expect(pm.response.json().error).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
+                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
                       "});"
                     ]
                   }
@@ -694,9 +690,8 @@
                     "exec": [
                       "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                       "pm.test('Structured error', () => {",
-                      "  pm.expect(pm.response.json().status).to.equal(400);",
-                      "  pm.expect(pm.response.json().detail).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
-                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                      "  pm.expect(pm.response.json().error).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
+                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
                       "});"
                     ]
                   }
@@ -718,9 +713,8 @@
                     "exec": [
                       "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                       "pm.test('Structured error', () => {",
-                      "  pm.expect(pm.response.json().status).to.equal(400);",
-                      "  pm.expect(pm.response.json().detail).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
-                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                      "  pm.expect(pm.response.json().error).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
+                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
                       "});"
                     ]
                   }
@@ -742,9 +736,8 @@
                     "exec": [
                       "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                       "pm.test('Structured error', () => {",
-                      "  pm.expect(pm.response.json().status).to.equal(400);",
-                      "  pm.expect(pm.response.json().detail).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
-                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                      "  pm.expect(pm.response.json().error).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
+                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
                       "});"
                     ]
                   }
@@ -766,9 +759,8 @@
                     "exec": [
                       "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
                       "pm.test('Structured error', () => {",
-                      "  pm.expect(pm.response.json().status).to.equal(400);",
-                      "  pm.expect(pm.response.json().detail).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
-                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                      "  pm.expect(pm.response.json().error).to.equal(\"conflictThreshold must be a finite number in [0, 1]\");",
+                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
                       "});"
                     ]
                   }
@@ -790,9 +782,8 @@
                     "exec": [
                       "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
                       "pm.test('Structured error', () => {",
-                      "  pm.expect(pm.response.json().status).to.equal(404);",
-                      "  pm.expect(pm.response.json().detail).to.equal(\"Analysis does not exist\");",
-                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                      "  pm.expect(pm.response.json().error).to.equal(\"Analysis does not exist\");",
+                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
                       "});"
                     ]
                   }
@@ -814,9 +805,8 @@
                     "exec": [
                       "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                       "pm.test('Structured error', () => {",
-                      "  pm.expect(pm.response.json().status).to.equal(409);",
-                      "  pm.expect(pm.response.json().detail).to.equal(\"At least two accepted evidence records are required\");",
-                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                      "  pm.expect(pm.response.json().error).to.equal(\"At least two accepted evidence records are required\");",
+                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
                       "});"
                     ]
                   }
@@ -838,9 +828,8 @@
                     "exec": [
                       "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
                       "pm.test('Structured error', () => {",
-                      "  pm.expect(pm.response.json().status).to.equal(409);",
-                      "  pm.expect(pm.response.json().detail).to.equal(\"At least two accepted evidence records are required\");",
-                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+                      "  pm.expect(pm.response.json().error).to.equal(\"At least two accepted evidence records are required\");",
+                      "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json');",
                       "});"
                     ]
                   }
