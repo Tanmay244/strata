@@ -36,13 +36,17 @@ SpotBugs and PMD do not find the logic bugs from the iteration-1 feedback
 them reproduced against the running service, with file and line, reproduction and fix.
 
 ## After
-Reports: `after/spotbugs.xml`, `after/pmd.xml` (generated after the W1 fixes).
+Reports: `after/spotbugs.xml`, `after/pmd.xml` (generated after the W1 fixes), and
+`after/ai-review.md` (rerun of the AI logic review after L1–L13 were fixed).
 
-Both tools report **0 findings** on the fixed code:
+Both SpotBugs and PMD report **0 findings** on the fixed code:
 ```bash
 mvn -DskipTests compile spotbugs:check pmd:check
 ```
 CI runs the same `spotbugs:check` and `pmd:check` goals so new findings fail the build.
+
+The AI logic review after report likewise lists **0 remaining findings**:
+[after/ai-review.md](after/ai-review.md).
 
 Fixes applied:
 - SpotBugs `EI_EXPOSE_REP` / `EI_EXPOSE_REP2`: defensive copies for mutable lists/maps in
@@ -51,3 +55,4 @@ Fixes applied:
 - PMD: method-level `synchronized` replaced with blocks; magic numbers extracted to
   constants; `ClaimGroup` / `FinalDecision` field names adjusted; claim grouping uses
   `ConcurrentHashMap`.
+- AI review L1–L13: fixed by W2–W6 owners; verified in the after AI review above.
